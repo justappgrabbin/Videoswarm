@@ -167,7 +167,7 @@ export function hexagramResonance(bitsA, bitsB) {
 
 /**
  * Nuclear hexagram (Hu Gua) formed from inner lines 2,3,4 (lower) and 3,4,5 (upper).
- * Used in Evolution & Emergence rules for inner lineage expression.
+ * Used across all dimensions for internal activation dynamics without losing original identity.
  */
 export function getNuclearBits(bits) {
   const l2 = (bits >> 1) & 1;
@@ -176,3 +176,65 @@ export function getNuclearBits(bits) {
   const l5 = (bits >> 4) & 1;
   return (l5 << 5) | (l4 << 4) | (l3 << 3) | (l4 << 2) | (l3 << 1) | l2;
 }
+
+/**
+ * Bitwise Yin/Yang complement (Cuo Gua): invert(invert(x)) === x
+ */
+export function invertHexagramBits(bits) {
+  return (~bits) & 63;
+}
+
+/**
+ * 6-line vertical reversal (Zong Gua): reverse(reverse(x)) === x
+ */
+export function reverseHexagramBits(bits) {
+  let out = 0;
+  for (let i = 0; i < 6; i++) {
+    if ((bits >> i) & 1) {
+      out |= 1 << (5 - i);
+    }
+  }
+  return out & 63;
+}
+
+/**
+ * Compute the complete 16-element Nuclear Core set (image of getNuclearBits over all 64 primitives)
+ * and analyze any hexagram's internal convergence to the 4 attractors:
+ *   - H#1 (Qian, 111111): Stable fixed point
+ *   - H#2 (Kun, 000000): Stable fixed point
+ *   - H#63 (Ji Ji, 010101): Alternating 2-cycle with H#64
+ *   - H#64 (Wei Ji, 101010): Alternating 2-cycle with H#63
+ */
+export const NUCLEAR_16_BITS = Array.from(
+  new Set(Array.from({ length: 64 }, (_, b) => getNuclearBits(b)))
+).sort((a, b) => a - b);
+
+export function analyzeNuclearChain(bits) {
+  const b0 = bits & 63;
+  const b1 = getNuclearBits(b0);
+  const b2 = getNuclearBits(b1);
+  const h0 = getHexagramByBits(b0);
+  const h1 = getHexagramByBits(b1);
+  const h2 = getHexagramByBits(b2);
+
+  const isStable = b2 === 0b111111 || b2 === 0b000000;
+  const attractorClass = isStable ? 'stable' : 'alternating';
+  const convergenceSteps = b0 === b1 ? 0 : b1 === b2 ? 1 : 2;
+
+  return {
+    originalBits: b0,
+    originalNumber: h0.number,
+    nuclear1Bits: b1,
+    nuclear1Number: h1.number,
+    nuclear1Unicode: h1.unicode,
+    nuclear1Name: h1.name,
+    nuclear2Bits: b2,
+    nuclear2Number: h2.number,
+    nuclear2Unicode: h2.unicode,
+    nuclear2Name: h2.name,
+    attractorClass, // 'stable' (H#1, H#2) | 'alternating' (H#63 <-> H#64)
+    isInNuclear16: NUCLEAR_16_BITS.includes(b0),
+    convergenceSteps,
+  };
+}
+

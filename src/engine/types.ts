@@ -2,7 +2,13 @@ export type DimensionId = 'D1' | 'D2' | 'D3' | 'D4' | 'D5';
 
 export type PerceptionLens = 'ALL' | DimensionId;
 
-export type VideoMode = 'morph-3d' | 'composite' | 'pure-video' | 'blueprint' | 'dual-split';
+export type VideoMode =
+  | 'morph-3d'
+  | 'semantic-calc'
+  | 'composite'
+  | 'pure-video'
+  | 'blueprint'
+  | 'dual-split';
 
 export type MorphTargetId = 'branching-organism' | 'articulated-figure' | 'sculpted-vessel';
 export type MorphVisualStyle = 'pbr' | 'stylized' | 'glass' | 'topology';
@@ -47,6 +53,137 @@ export interface GPColorGenome {
   };
 }
 
+export type GeometricExpressionId =
+  | 'natural-phyllotaxis'
+  | 'dodecahedral'
+  | 'icosahedral'
+  | 'hypercubic-4d';
+
+export interface CycleSpec {
+  id: string;
+  label: string;
+  modulus: number;
+  offset: number;
+}
+
+export interface CycleConfig {
+  cycles: CycleSpec[];
+  congruenceWindow: number;
+}
+
+export interface NuclearChainInfo {
+  originalBits: number;
+  originalNumber: number;
+  nuclear1Bits: number;
+  nuclear1Number: number;
+  nuclear1Unicode: string;
+  nuclear1Name: string;
+  nuclear2Bits: number;
+  nuclear2Number: number;
+  nuclear2Unicode: string;
+  nuclear2Name: string;
+  attractorClass: 'stable' | 'alternating';
+  isInNuclear16: boolean;
+  convergenceSteps: number;
+}
+
+export interface TernaryActivationState {
+  candidateBits: number;
+  candidateNumber: number;
+  dimensionId: DimensionId;
+  nuclear: NuclearChainInfo;
+  cycleEval: {
+    states: Array<{ id: string; label: string; modulus: number; residue: number; normalized: number }>;
+    roundPeriod: number;
+    roundPosition: number;
+    fingerprint: string;
+    congruenceWindow: number;
+  };
+  cyclical: {
+    trit: -1 | 0 | 1;
+    alignedCount: number;
+    totalCycles: number;
+    ratio: number;
+  };
+  trits: {
+    nuclear: -1 | 0 | 1;
+    cyclical: -1 | 0 | 1;
+    context: -1 | 0 | 1;
+    gateAnd: -1 | 0 | 1;
+    gateOr: -1 | 0 | 1;
+    stiResolved: -1 | 0 | 1;
+    final: -1 | 0 | 1;
+  };
+  score: number;
+}
+
+export interface MemoryMatchItem {
+  episodeId: string;
+  label: string;
+  capturedAt: string;
+  score: number;
+  recognized: boolean;
+  breakdown: {
+    hexagram: number;
+    nuclear: number;
+    cyclical: number;
+    dimensional: number;
+    geometric: number;
+  };
+  reasons: string[];
+  nodeCount: number;
+  causalSteps: number;
+  interventionsCount: number;
+}
+
+export interface MemoryEpisodeSummary {
+  id: string;
+  label: string;
+  capturedAt: string;
+  condition: {
+    targetId: MorphTargetId;
+    geometricExpression: GeometricExpressionId;
+    rootNumber: number;
+    nuclear1Number: number;
+    nuclear2Number: number;
+    attractorClass: 'stable' | 'alternating';
+    cycleFingerprint: string;
+    roundPeriod: number;
+    nodeCount: number;
+  };
+  stateMemory: {
+    nodeCount: number;
+    activeBonds: number;
+    genotypeSummary: {
+      cadences: number[];
+      uniqueHexagrams: number;
+      mutations: number;
+    };
+    phenotypeSummary: {
+      tick: number;
+      avgStrain: number;
+      feedbackEvents: number;
+      repairsCompleted: number;
+    };
+  };
+  causalMemory: {
+    originSeed: number;
+    targetId: MorphTargetId;
+    developedTicks: number;
+    interventions: Array<Record<string, unknown>>;
+    causalChain: Array<{
+      causalId: string;
+      phenotypeTick: number;
+      genotypeTick: number;
+      cadenceDelta: number;
+      operation: string;
+      nodeId: string | null;
+      dimensionId: string;
+      outcome: string;
+    }>;
+  };
+}
+
 export interface MorphNode {
   id: string;
   parentId: string | null;
@@ -65,6 +202,9 @@ export interface MorphNode {
     lines: number[];
     changingMask: number;
     hexagram: HexagramInfo;
+    nuclear?: NuclearChainInfo;
+    activation?: TernaryActivationState;
+    selectionCounts?: { include: number; unresolved: number; exclude: number };
     traits: {
       basalFactor: number;
       elongationFactor: number;

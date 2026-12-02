@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Camera,
   CheckCircle2,
   Circle,
   Download,
   FlaskConical,
   Grid3X3,
+  History,
   Pause,
   Play,
   RotateCcw,
+  Save,
   ShieldAlert,
   Shuffle,
   SkipForward,
@@ -22,11 +23,15 @@ import { HEXAGRAMS_BY_NUMBER } from './engine/iching.js';
 import { DIMENSIONS, DIMENSION_LIST, SwarmEngine } from './engine/swarmEngine.js';
 import { SpacetimeVideoRenderer } from './engine/videoRenderer.js';
 import { MORPH_TARGETS, MorphogenesisEngine } from './engine/morphogenesis.js';
+import { createDefaultCycleConfig, GEOMETRIC_EXPRESSIONS } from './engine/activationSelection.js';
 import { runAcceptanceTestSuite } from './engine/acceptanceTests.js';
 import type {
   AcceptanceSuiteReport,
+  CycleConfig,
   DimensionId,
   EngineSnapshot,
+  GeometricExpressionId,
+  MemoryMatchItem,
   MorphColorMode,
   MorphLOD,
   MorphMeshStats,
@@ -43,11 +48,14 @@ import { DimensionWaveform } from './components/DimensionWaveform';
 import { UnitInspector } from './components/UnitInspector';
 import { MorphViewport3D } from './components/MorphViewport3D';
 import { MorphInspector } from './components/MorphInspector';
+import { MemoryDrawer } from './components/MemoryDrawer';
+import { SemanticCalculatorView } from './components/SemanticCalculatorView';
 
 const FEATURED_HEXAGRAMS = [1, 2, 11, 12, 24, 29, 30, 42, 49, 51, 61, 63, 64];
 
 const VIDEO_MODES: { id: VideoMode; label: string }[] = [
   { id: 'morph-3d', label: '3D Morphogenesis' },
+  { id: 'semantic-calc', label: 'Semantic Calculator' },
   { id: 'composite', label: 'Composite' },
   { id: 'pure-video', label: 'Pure Video' },
   { id: 'blueprint', label: 'Blueprint' },
@@ -79,6 +87,13 @@ const REFERENCE_SWATCHES: { label: string; rgb: [number, number, number]; hex: s
   { label: 'Botanical Jade', rgb: [0.24, 0.62, 0.42], hex: '#3d9e6b' },
   { label: 'Cobalt Glaze', rgb: [0.22, 0.42, 0.78], hex: '#386bc7' },
   { label: 'Porcelain Ivory', rgb: [0.85, 0.81, 0.74], hex: '#d9cfbd' },
+];
+
+const GEOMETRIC_EXPRESSION_LIST: { id: GeometricExpressionId; shortLabel: string }[] = [
+  { id: 'natural-phyllotaxis', shortLabel: 'Phyllotaxis' },
+  { id: 'dodecahedral', shortLabel: 'Dodeca 20V' },
+  { id: 'icosahedral', shortLabel: 'Icosa 12V' },
+  { id: 'hypercubic-4d', shortLabel: '4D Tesseract' },
 ];
 
 function buildSampleRoster(units: SwarmUnit[]): SwarmUnit[] {
@@ -128,7 +143,11 @@ export default function App() {
     rendererRef.current = new SpacetimeVideoRenderer(192, 108);
   }
   if (!morphEngineRef.current) {
-    const me = new MorphogenesisEngine({ targetId: 'branching-organism', seed: 42064 });
+    const me = new MorphogenesisEngine({
+      targetId: 'branching-organism',
+      seed: 42064,
+      persistMemory: true,
+    });
     me.develop(54);
     morphEngineRef.current = me;
   }
@@ -148,6 +167,9 @@ export default function App() {
   const [morphColorMode, setMorphColorMode] = useState<MorphColorMode>('gp');
   const [showSkeleton, setShowSkeleton] = useState(true);
   const [morphDimWeights, setMorphDimWeights] = useState({ D1: 1, D2: 1, D3: 1, D4: 1 });
+  const [cycleConfig, setCycleConfig] = useState<CycleConfig>(() => createDefaultCycleConfig());
+  const [geometricExpression, setGeometricExpression] = useState<GeometricExpressionId>('natural-phyllotaxis');
+  const [geometricInfluence, setGeometricInfluence] = useState<number>(0.45);
   const [morphRevision, setMorphRevision] = useState(1);
   const [selectedMorphNodeId, setSelectedMorphNodeId] = useState<string | null>(
     () => morphEngineRef.current?.selectedNodeId ?? null
@@ -160,7 +182,18 @@ export default function App() {
     lod: 'medium',
     uniqueColorBuckets: 0,
   });
-  const [savedSnapshot, setSavedSnapshot] = useState<any>(null);
+  const [memoryEpisodes, setMemoryEpisodes] = useState<any[]>(
+    () => [...(morphEngineRef.current?.memory?.episodes || [])]
+  );
+  const [memoryRecognition, setMemoryRecognition] = useState<{
+    liveCondition: any;
+    matches: MemoryMatchItem[];
+    bestMatch: MemoryMatchItem | null;
+  } | null>(() => morphEngineRef.current?.memory?.recognize(morphEngineRef.current) || null);
+  const [recalledEpisodeId, setRecalledEpisodeId] = useState<string | null>(
+    () => morphEngineRef.current?.memory?.episodes?.[0]?.id ?? null
+  );
+  const [showMemoryDrawer, setShowMemoryDrawer] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [testReport, setTestReport] = useState<AcceptanceSuiteReport | null>(null);
   const [showTestDrawer, setShowTestDrawer] = useState(false);
@@ -284,7 +317,7 @@ export default function App() {
     });
   }, []);
 
-  // Push 2D config updates
+  // Push 2D config updates (including configurable modular cycles)
   useEffect(() => {
     engineRef.current?.setConfig({
       fieldPersistence: persistence,
@@ -292,27 +325,32 @@ export default function App() {
       mutationRate,
       unitsPerDimension: unitsPerDim,
       dimensionWeights: dimWeights,
+      cycleConfig,
     });
-  }, [persistence, coupling, mutationRate, unitsPerDim, dimWeights]);
+  }, [persistence, coupling, mutationRate, unitsPerDim, dimWeights, cycleConfig]);
 
   useEffect(() => {
     engineRef.current?.setPointer({ tool: pointerTool });
   }, [pointerTool]);
 
-  // Push 3D dimension & color config updates
+  // Push 3D dimension, color, modular cycle, and geometric expression config updates
   useEffect(() => {
     const me = morphEngineRef.current;
     if (!me) return;
     me.setConfig({
       dimensionWeights: morphDimWeights,
       colorMode: morphColorMode,
+      cycleConfig,
+      geometricExpression,
+      geometricInfluence,
     });
     setMorphRevision((r) => r + 1);
-  }, [morphDimWeights, morphColorMode]);
+    syncMorphState();
+  }, [morphDimWeights, morphColorMode, cycleConfig, geometricExpression, geometricInfluence, syncMorphState]);
 
   // Main 60fps Pure JavaScript 2D Spacetime Video Loop (runs only when viewing 2D modes)
   useEffect(() => {
-    if (videoMode === 'morph-3d') return;
+    if (videoMode === 'morph-3d' || videoMode === 'semantic-calc') return;
     const canvas = canvasRef.current;
     const container = stageContainerRef.current;
     if (!canvas || !container) return;
@@ -531,23 +569,84 @@ export default function App() {
     e.target.value = '';
   };
 
-  const handleCaptureSnapshot = () => {
+  const syncMemoryUi = useCallback(() => {
     const me = morphEngineRef.current;
-    if (!me) return;
-    const snap = me.captureSnapshot();
-    setSavedSnapshot(snap);
-    flashNotice(`Snapshot captured (${snap.nodes.length} nodes @ tick ${snap.tick})`);
+    if (!me || !me.memory) return;
+    setMemoryEpisodes([...me.memory.episodes]);
+    setMemoryRecognition(me.memory.recognize(me, 8));
+  }, []);
+
+  const handleCycleModulusChange = (index: number, rawVal: string) => {
+    const parsed = parseInt(rawVal, 10);
+    if (Number.isNaN(parsed)) return;
+    const clamped = Math.max(2, Math.min(64, parsed));
+    setCycleConfig((prev) => ({
+      ...prev,
+      cycles: prev.cycles.map((c, idx) => (idx === index ? { ...c, modulus: clamped } : c)),
+    }));
   };
 
-  const handleReconstructSnapshot = () => {
+  const handleCycleWindowChange = (windowVal: number) => {
+    setCycleConfig((prev) => ({
+      ...prev,
+      congruenceWindow: Math.max(0, Math.min(3, windowVal)),
+    }));
+  };
+
+  const handleCaptureMemoryEpisode = () => {
     const me = morphEngineRef.current;
-    if (!me || !savedSnapshot) return;
-    me.reconstructFromSnapshot(savedSnapshot);
+    if (!me) return;
+    const ep = me.memory.captureEpisode(me);
+    setRecalledEpisodeId(ep.id);
+    syncMemoryUi();
+    setShowTestDrawer(false);
+    setShowMemoryDrawer(true);
+    flashNotice(`Saved ${ep.id} (${ep.stateMemory.nodeCount} nodes · ${ep.causalMemory.interventions.length} ops)`);
+  };
+
+  const handleRefreshRecognition = () => {
+    syncMemoryUi();
+    const me = morphEngineRef.current;
+    const rec = me?.memory?.recognize(me, 8);
+    if (rec?.bestMatch) {
+      flashNotice(
+        `Recognized ${rec.bestMatch.episodeId} at ${Math.round(rec.bestMatch.score * 100)}% (${rec.bestMatch.reasons[0]})`
+      );
+    } else {
+      flashNotice('No stored episodes to recognize yet');
+    }
+  };
+
+  const handleRegenerateMemory = (episodeId: string, mode: 'exact-state' | 'causal-replay') => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    const res = me.memory.regenerate(me, episodeId, mode);
     setMorphTarget(me.targetId);
     setMorphColorMode(me.config.colorMode);
+    setGeometricExpression(me.config.geometricExpression || 'natural-phyllotaxis');
+    setGeometricInfluence(me.config.geometricInfluence ?? 0.45);
+    if (me.config.cycleConfig) {
+      setCycleConfig(JSON.parse(JSON.stringify(me.config.cycleConfig)));
+    }
+    setMorphDimWeights({ ...me.config.dimensionWeights });
     setMorphRevision((r) => r + 1);
     syncMorphState();
-    flashNotice(`Reconstructed "${savedSnapshot.label}"`);
+    syncMemoryUi();
+    flashNotice(
+      mode === 'causal-replay'
+        ? `Causal Replay of ${episodeId} from Depth-0 seed (${res.regeneratedNodes} nodes, ${res.replayedTicks}t)`
+        : `Restored Exact State ${episodeId} (${res.regeneratedNodes} nodes)`
+    );
+  };
+
+  const handleDeleteMemoryEpisode = (episodeId: string) => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    me.memory.deleteEpisode(episodeId);
+    if (recalledEpisodeId === episodeId) {
+      setRecalledEpisodeId(me.memory.episodes[0]?.id ?? null);
+    }
+    syncMemoryUi();
   };
 
   const handleExportSnapshotJson = () => {
@@ -569,6 +668,7 @@ export default function App() {
   const handleRunAcceptanceTests = () => {
     const report = runAcceptanceTestSuite() as AcceptanceSuiteReport;
     setTestReport(report);
+    setShowMemoryDrawer(false);
     setShowTestDrawer(true);
   };
 
@@ -667,10 +767,11 @@ export default function App() {
 
   const activeLensMeta = lens !== 'ALL' ? DIMENSIONS[lens] : null;
   const isMorph3D = videoMode === 'morph-3d';
+  const isSemanticCalc = videoMode === 'semantic-calc';
 
   return (
     <div className="min-h-screen lg:h-screen flex flex-col bg-[#07090E] text-slate-100 overflow-x-hidden lg:overflow-hidden">
-      {/* Top Bar: Strict 3-Zone Contract (Wordmark — 5 Single-Line View Mode Links — 1 Primary Action) */}
+      {/* Top Bar: Strict 3-Zone Contract (Wordmark — Single-Line View Mode Links — 1 Primary Action) */}
       <header className="h-14 shrink-0 border-b border-slate-800/90 bg-[#090C13] px-5 flex items-center justify-between gap-8">
         <a
           href="#stage"
@@ -721,6 +822,37 @@ export default function App() {
 
       {/* Main Asymmetric Split Console */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+        {isSemanticCalc ? (
+          <div className="flex-1 min-h-0 flex flex-col w-full">
+            {/* Mobile View Mode Bar */}
+            <div className="md:hidden p-3 border-b border-slate-800/80 bg-[#0B0F17] flex items-center gap-1.5 overflow-x-auto shrink-0">
+              {VIDEO_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setVideoMode(m.id)}
+                  className={`px-3 py-1.5 text-xs rounded whitespace-nowrap shrink-0 cursor-pointer ${
+                    videoMode === m.id
+                      ? 'bg-slate-800 text-amber-300 font-medium'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <SemanticCalculatorView
+                activeMorphNode={morphUiState.selectedNode}
+                onSyncBitFlipToMorph={(bitIdx) => {
+                  const n = morphEngineRef.current?.getSelectedNode();
+                  if (n) handleMorphFlipLine(n.id, bitIdx);
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Left Control & 5-Dimension Deck */}
         <aside className="w-full lg:w-[316px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-[#0B0F17] flex flex-col overflow-y-auto lab-scroll">
           {/* Mobile View Mode Bar */}
@@ -968,12 +1100,162 @@ export default function App() {
                 })}
               </div>
 
-              {/* Structural Repair, Provenance Snapshots & Executable Acceptance Tests */}
+              {/* Native Activation: Configurable Cycles, Ternary Selection & Geometric Expression */}
+              <div className="p-4 border-b border-slate-800/80 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-xs font-semibold text-slate-200">
+                    Activation · Cycles & Geometry
+                  </h2>
+                  <span className="font-mono text-[10px] tabular-nums text-slate-400">
+                    LCM {morphUiState.metrics.selectionSummary?.roundPeriod ?? 420}
+                  </span>
+                </div>
+
+                {/* Configurable Geometric Expression (Not Hardcoded to Dimensions) */}
+                <div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                    <span>Geometric Expression</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {GEOMETRIC_EXPRESSIONS[geometricExpression]?.name.split(' ')[0]}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 p-1 bg-[#07090E] border border-slate-800/80 rounded">
+                    {GEOMETRIC_EXPRESSION_LIST.map((gOpt) => (
+                      <button
+                        key={gOpt.id}
+                        type="button"
+                        onClick={() => setGeometricExpression(gOpt.id)}
+                        className={`py-1 px-1.5 text-[11px] rounded transition-colors whitespace-nowrap cursor-pointer ${
+                          geometricExpression === gOpt.id
+                            ? 'bg-slate-800 text-amber-300 font-medium'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {gOpt.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+
+                  {geometricExpression !== 'natural-phyllotaxis' && (
+                    <div className="mt-2 space-y-1">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-400">Lattice Influence</span>
+                        <span className="font-mono tabular-nums text-slate-300">
+                          {Math.round(geometricInfluence * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={0.85}
+                        step={0.05}
+                        value={geometricInfluence}
+                        aria-label="Geometric lattice influence"
+                        onChange={(e) => setGeometricInfluence(parseFloat(e.target.value))}
+                        className="lab-slider"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Configurable Independent Modular Cycles (No Hardcoded Calendar Lengths) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Modular Cycle Lengths</span>
+                    <span className="font-mono text-[10px] tabular-nums text-slate-400">
+                      {morphUiState.metrics.selectionSummary?.cycleFingerprint ?? '0/5·0/7·0/12'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {cycleConfig.cycles.map((cyc, idx) => (
+                      <label
+                        key={cyc.id}
+                        className="flex flex-col gap-0.5 rounded border border-slate-800/80 bg-[#07090E] px-2 py-1"
+                      >
+                        <span className="text-[10px] text-slate-500">{cyc.label}</span>
+                        <input
+                          type="number"
+                          min={2}
+                          max={64}
+                          value={cyc.modulus}
+                          onChange={(e) => handleCycleModulusChange(idx, e.target.value)}
+                          className="w-full bg-transparent font-mono text-xs tabular-nums text-slate-100 focus:outline-none"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+                    <span>Congruence Window (±{cycleConfig.congruenceWindow})</span>
+                    <div className="flex items-center gap-1">
+                      {[0, 1, 2].map((w) => (
+                        <button
+                          key={w}
+                          type="button"
+                          onClick={() => handleCycleWindowChange(w)}
+                          className={`px-1.5 py-0.5 rounded font-mono cursor-pointer ${
+                            cycleConfig.congruenceWindow === w
+                              ? 'bg-slate-800 text-amber-300'
+                              : 'text-slate-500 hover:text-slate-300'
+                          }`}
+                        >
+                          ±{w}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Balanced Ternary Selection Distribution */}
+                <div className="flex items-center justify-between text-[10px] font-mono tabular-nums pt-1 border-t border-slate-800/70">
+                  <span className="text-emerald-400">
+                    +1 {morphUiState.metrics.selectionSummary?.include ?? 0}
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-amber-300">
+                    0 {morphUiState.metrics.selectionSummary?.unresolved ?? 0}
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-rose-400">
+                    -1 {morphUiState.metrics.selectionSummary?.exclude ?? 0}
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-slate-400">
+                    Stb {morphUiState.metrics.selectionSummary?.stableNodes ?? 0}/Alt{' '}
+                    {morphUiState.metrics.selectionSummary?.alternatingNodes ?? 0}
+                  </span>
+                </div>
+              </div>
+
+              {/* Structural Repair, Level 1 Dual Memory & Executable Acceptance Tests */}
               <div className="p-4 space-y-2">
                 <h2 className="font-display text-xs font-semibold text-slate-200 mb-1">
-                  Continuity, Repair & Verification
+                  Memory, Repair & Verification
                 </h2>
                 <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCaptureMemoryEpisode}
+                    className="px-2.5 py-1.5 text-[11px] font-medium rounded border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Save Episode</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      syncMemoryUi();
+                      setShowTestDrawer(false);
+                      setShowMemoryDrawer((v) => !v);
+                    }}
+                    className={`px-2.5 py-1.5 text-[11px] font-medium rounded border flex items-center justify-center gap-1.5 cursor-pointer ${
+                      showMemoryDrawer
+                        ? 'border-sky-400/60 bg-sky-500/20 text-sky-100'
+                        : 'border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200'
+                    }`}
+                  >
+                    <History className="w-3.5 h-3.5" />
+                    <span>Memory ({memoryEpisodes.length})</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleMorphDamage(null)}
@@ -981,27 +1263,6 @@ export default function App() {
                   >
                     <ShieldAlert className="w-3.5 h-3.5" />
                     <span>Damage / Repair</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCaptureSnapshot}
-                    className="px-2.5 py-1.5 text-[11px] font-medium rounded border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                    <span>Snapshot</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!savedSnapshot}
-                    onClick={handleReconstructSnapshot}
-                    className={`px-2.5 py-1.5 text-[11px] font-medium rounded border flex items-center justify-center gap-1.5 ${
-                      savedSnapshot
-                        ? 'border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 cursor-pointer'
-                        : 'border-slate-800 bg-slate-900/50 text-slate-600 cursor-not-allowed'
-                    }`}
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reconstruct</span>
                   </button>
                   <button
                     type="button"
@@ -1022,7 +1283,7 @@ export default function App() {
                   <span>
                     {testReport
                       ? `Acceptance Tests: ${testReport.passedCount}/${testReport.totalCount} Passed`
-                      : 'Run Acceptance Test Suite (9 Tests)'}
+                      : 'Run Acceptance Test Suite (25 Tests)'}
                   </span>
                 </button>
               </div>
@@ -1448,6 +1709,44 @@ export default function App() {
                   </span>
                 </div>
 
+                {showMemoryDrawer && (
+                  <MemoryDrawer
+                    episodes={memoryEpisodes}
+                    recognition={memoryRecognition}
+                    recalledEpisode={
+                      recalledEpisodeId
+                        ? morphEngineRef.current?.memory?.recall(recalledEpisodeId) || null
+                        : null
+                    }
+                    onCaptureEpisode={handleCaptureMemoryEpisode}
+                    onRefreshRecognition={handleRefreshRecognition}
+                    onRecallEpisode={(id) => setRecalledEpisodeId(id)}
+                    onRegenerateExact={(id) => handleRegenerateMemory(id, 'exact-state')}
+                    onRegenerateCausalReplay={(id) => handleRegenerateMemory(id, 'causal-replay')}
+                    onDeleteEpisode={handleDeleteMemoryEpisode}
+                    onClose={() => setShowMemoryDrawer(false)}
+                  />
+                )}
+
+                {showMemoryDrawer && (
+                  <MemoryDrawer
+                    episodes={memoryEpisodes}
+                    recognition={memoryRecognition}
+                    recalledEpisode={
+                      recalledEpisodeId
+                        ? morphEngineRef.current?.memory?.recall(recalledEpisodeId) || null
+                        : null
+                    }
+                    onCaptureEpisode={handleCaptureMemoryEpisode}
+                    onRefreshRecognition={handleRefreshRecognition}
+                    onRecallEpisode={(id) => setRecalledEpisodeId(id)}
+                    onRegenerateExact={(id) => handleRegenerateMemory(id, 'exact-state')}
+                    onRegenerateCausalReplay={(id) => handleRegenerateMemory(id, 'causal-replay')}
+                    onDeleteEpisode={handleDeleteMemoryEpisode}
+                    onClose={() => setShowMemoryDrawer(false)}
+                  />
+                )}
+
                 {showTestDrawer && testReport && (
                   <div className="mt-3 rounded border border-slate-800 bg-[#07090E] p-3">
                     <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800/80">
@@ -1571,6 +1870,8 @@ export default function App() {
             onFlipLine={handleFlipLine}
             onSelectUnit={handleSelectUnit}
           />
+        )}
+        </>
         )}
       </div>
     </div>

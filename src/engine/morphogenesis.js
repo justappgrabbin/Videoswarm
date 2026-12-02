@@ -13,7 +13,16 @@
  *   Sculpted Solid Vessel) — grown from primitive rule seeds, NOT hardcoded static assets.
  */
 
-import { getHexagramByBits, getHexagramByNumber, hexagramResonance } from './iching.js';
+import { analyzeNuclearChain, getHexagramByBits, getHexagramByNumber, hexagramResonance } from './iching.js';
+import {
+  applyGeometricExpression,
+  createDefaultCycleConfig,
+  evaluateContextualActivation,
+  evaluateCycles,
+  selectContextualCandidate,
+  TRIT,
+} from './activationSelection.js';
+import { SwarmMemoryStore } from './swarmMemory.js';
 import {
   createCanonicalAddress,
   deriveChildAddress,
@@ -118,13 +127,18 @@ export class MorphogenesisEngine {
     this.bonds = [];
     this.selectedNodeId = null;
     this.ledger = new ProvenanceLedger(420);
+    this.memory = new SwarmMemoryStore({ persistToLocalStorage: options.persistMemory ?? false });
+    this.causalInterventions = [];
 
-    // Tunable dimension & morphogenesis parameters
+    // Tunable dimension, cyclical selection, geometric expression & morphogenesis parameters
     this.config = {
       dimensionWeights: { D1: 1.0, D2: 1.0, D3: 1.0, D4: 1.0 },
       growthRate: 1.0,
       animationAmplitude: 1.0,
       colorMode: 'gp', // 'gp' | 'reference' | 'dimension'
+      cycleConfig: options.cycleConfig ? JSON.parse(JSON.stringify(options.cycleConfig)) : createDefaultCycleConfig(),
+      geometricExpression: options.geometricExpression || 'natural-phyllotaxis',
+      geometricInfluence: options.geometricInfluence ?? 0.42,
       referenceColor: {
         enabled: false,
         rgb: [0.78, 0.52, 0.34],
@@ -133,7 +147,7 @@ export class MorphogenesisEngine {
       },
     };
 
-    // Live measurable developmental metrics
+    // Live measurable developmental & activation metrics
     this.metrics = {
       nodeCount: 0,
       maxDepthReached: 0,
@@ -144,6 +158,16 @@ export class MorphogenesisEngine {
       repairsCompleted: 0,
       avgStrain: 0,
       dimensionActivity: { D1: 0, D2: 0, D3: 0, D4: 0, D5: 0 },
+      selectionSummary: {
+        include: 0,
+        unresolved: 0,
+        exclude: 0,
+        stableNodes: 0,
+        alternatingNodes: 0,
+        cycleFingerprint: '0/5·0/7·0/12',
+        roundPeriod: 420,
+        roundPosition: 0,
+      },
     };
 
     this.reset(this.targetId, this.seed);
@@ -162,7 +186,9 @@ export class MorphogenesisEngine {
     this.nodes = [];
     this.nodeMap.clear();
     this.bonds = [];
+    this.causalInterventions = [];
     this.ledger = new ProvenanceLedger(420);
+    this.memory.clearLiveCausalLog();
     this.metrics = {
       nodeCount: 0,
       maxDepthReached: 0,
@@ -173,6 +199,16 @@ export class MorphogenesisEngine {
       repairsCompleted: 0,
       avgStrain: 0,
       dimensionActivity: { D1: 0, D2: 0, D3: 0, D4: 0, D5: 0 },
+      selectionSummary: {
+        include: 0,
+        unresolved: 0,
+        exclude: 0,
+        stableNodes: 0,
+        alternatingNodes: 0,
+        cycleFingerprint: '0/5·0/7·0/12',
+        roundPeriod: 420,
+        roundPosition: 0,
+      },
     };
 
     const spec = MORPH_TARGETS[this.targetId];
@@ -260,6 +296,19 @@ export class MorphogenesisEngine {
       ? mutateGPColorGenome(parent.genotype.colorGenome, this.seed + this.nextNodeSeq * 1013 + params.bits * 37)
       : createGPColorGenome(params.bits, params.canonicalAddress, this.seed + this.nextNodeSeq * 97, params.paletteHint);
 
+    const dimIndex = (params.canonicalAddress?.base || 1) - 1;
+    const nuclear = analyzeNuclearChain(hex.bits);
+    const initialActivation = evaluateContextualActivation({
+      dimensionId: params.dimensionId || 'D1',
+      dimensionIndex: dimIndex,
+      selfBits: parent ? parent.genotype.bits : hex.bits,
+      candidateBits: hex.bits,
+      tick: this.tick,
+      cycleConfig: this.config.cycleConfig,
+      strain: 0,
+      morphogenBalance: 0.5,
+    });
+
     const node = {
       id,
       parentId: params.parentId ?? null,
@@ -274,12 +323,15 @@ export class MorphogenesisEngine {
       damaged: false,
       repairProgress: 1.0,
 
-      // DUAL ASPECT 1: GENOTYPE (Function, executable rules, asynchronous cadence)
+      // DUAL ASPECT 1: GENOTYPE (Function, executable rules, nuclear core, ternary activation, async cadence)
       genotype: {
         bits: hex.bits,
         lines: [...hex.lines],
         changingMask: 0,
         hexagram: hex,
+        nuclear,
+        activation: initialActivation,
+        selectionCounts: { include: 1, unresolved: 0, exclude: 0 },
         traits,
         colorGenome,
         cadence: 4 + (params.depth ?? 0) * 2, // Async cadence: deeper substructures run slower/faster independently
@@ -347,7 +399,22 @@ export class MorphogenesisEngine {
       parentId: node.parentId,
       canonicalAddress: node.addressString,
       cause: params.cause || 'movement-generation',
-      summary: `${node.dimensionId} spawned ${node.role} (depth ${node.depth}, H#${hex.number})`,
+      summary: `${node.dimensionId} spawned ${node.role} (depth ${node.depth}, H#${hex.number}, N2→H#${nuclear.nuclear2Number})`,
+    });
+
+    this.memory.recordCausalEvent({
+      phenotypeTick: this.tick,
+      genotypeTick: node.genotype.lastGenoTick,
+      operation: 'NODE_GENESIS',
+      nodeId: node.id,
+      dimensionId: node.dimensionId,
+      condition: {
+        nuclear2: nuclear.nuclear2Number,
+        attractorClass: nuclear.attractorClass,
+        finalTrit: initialActivation.trits.final,
+        cycleFingerprint: initialActivation.cycleEval.fingerprint,
+      },
+      outcome: `Spawned ${node.role} (${node.dimensionId}) with H#${hex.number}`,
     });
 
     return node;
@@ -503,7 +570,7 @@ export class MorphogenesisEngine {
       totalCoherence += s.D5_coherence;
     }
 
-    // 5. EVALUATE ONTOLOGICAL BONDS & EMERGENT SPACE (D5)
+    // 5. EVALUATE ONTOLOGICAL BONDS, SELECTION SUMMARY & EMERGENT SPACE (D5)
     this.evaluateBondsAndEmergentSpace();
 
     const n = Math.max(1, this.nodes.length);
@@ -513,6 +580,22 @@ export class MorphogenesisEngine {
       (totalCoherence / n) * 0.6 + Math.min(0.4, this.bonds.length / Math.max(6, n * 1.5))
     );
     dimAct.D5 = spaceCoherence;
+
+    let incCount = 0;
+    let unrCount = 0;
+    let excCount = 0;
+    let stableNodes = 0;
+    let alternatingNodes = 0;
+    for (let i = 0; i < this.nodes.length; i++) {
+      const g = this.nodes[i].genotype;
+      if (g.nuclear?.attractorClass === 'stable') stableNodes++;
+      else alternatingNodes++;
+      const ft = g.activation?.trits?.final ?? 0;
+      if (ft > 0) incCount++;
+      else if (ft < 0) excCount++;
+      else unrCount++;
+    }
+    const globalCycle = evaluateCycles(this.tick, this.config.cycleConfig, 0);
 
     this.metrics.nodeCount = this.nodes.length;
     this.metrics.maxDepthReached = maxDepth;
@@ -525,6 +608,16 @@ export class MorphogenesisEngine {
       D3: Math.min(1, dimAct.D3 / n),
       D4: Math.min(1, dimAct.D4 / n),
       D5: spaceCoherence,
+    };
+    this.metrics.selectionSummary = {
+      include: incCount,
+      unresolved: unrCount,
+      exclude: excCount,
+      stableNodes,
+      alternatingNodes,
+      cycleFingerprint: globalCycle.fingerprint,
+      roundPeriod: globalCycle.roundPeriod,
+      roundPosition: globalCycle.roundPosition,
     };
 
     if (structuralChanged || (this.config.animationAmplitude > 0.02 && this.tick % 2 === 0)) {
@@ -562,11 +655,28 @@ export class MorphogenesisEngine {
         // Combine local direction with parent orientation influence + own articulated joint rotation
         const rotated = rotateAroundAxis(p.localDir, p.jointAxis, p.jointAngle);
         const inheritFactor = node.role.includes('branch') || node.role.includes('canopy') ? 0.35 : 0.14;
-        p.worldDir = normalize3([
+        let combinedDir = normalize3([
           rotated[0] * (1 - inheritFactor) + parent.phenotype.worldDir[0] * inheritFactor,
           rotated[1] * (1 - inheritFactor) + parent.phenotype.worldDir[1] * inheritFactor,
           rotated[2] * (1 - inheritFactor) + parent.phenotype.worldDir[2] * inheritFactor,
         ]);
+
+        // Configurable Geometric Expression (Dodecahedral, Icosahedral, 4D Tesseract) informs morphogenesis vectors
+        if (
+          this.config.geometricExpression &&
+          this.config.geometricExpression !== 'natural-phyllotaxis' &&
+          p.csgOp !== 'smoothSubtract'
+        ) {
+          combinedDir = applyGeometricExpression(
+            combinedDir,
+            this.config.geometricExpression,
+            node.branchSlot + node.depth * 3,
+            node.genotype.bits,
+            this.time * 0.25,
+            this.config.geometricInfluence ?? 0.42
+          );
+        }
+        p.worldDir = combinedDir;
       }
 
       p.worldEnd[0] = p.worldStart[0] + p.worldDir[0] * p.currentLength;
@@ -582,13 +692,33 @@ export class MorphogenesisEngine {
   /**
    * Executable Recursive Morphogenesis Rule Engine (Movement initiates new substructures;
    * Evolution differentiates; Being anchors mass; Design enforces symmetry/CSG/proportion).
+   * Governed recursively in every dimension by Nuclear Extraction + Ternary Logic + Cyclical Congruence.
    */
   executeGenotypeRules(node) {
+    // 1. Always evaluate live native Nuclear + Ternary + Cyclical contextual activation for this node
+    const selection = selectContextualCandidate({
+      dimensionId: node.dimensionId,
+      dimensionIndex: (node.canonicalAddress?.base || 1) - 1,
+      selfBits: node.genotype.bits,
+      tick: this.tick,
+      cycleConfig: this.config.cycleConfig,
+      strain: node.phenotype.strain,
+      morphogenBalance: node.genotype.internalState.D2_morphogenB,
+    });
+    node.genotype.activation = selection.selected;
+    node.genotype.selectionCounts = selection.counts;
+
     const spec = MORPH_TARGETS[this.targetId];
     if (this.nodes.length >= spec.targetNodes) return false;
     if (node.depth >= spec.maxDepth) return false;
     if (node.damaged || node.phenotype.growthProgress < 0.72) return false;
     if (this.config.dimensionWeights.D1 < 0.08) return false;
+
+    // Ternary eligibility gate: if all candidates in the node's local neighborhood evaluate -1 Exclude
+    // at deeper scales (depth >= 2), defer differentiation until the modular cycles intersect again.
+    if (node.depth >= 2 && selection.selected.trits.final === TRIT.EXCLUDE) {
+      return false;
+    }
 
     // Evaluate Klein Tool context from parent & sibling nodes (SPEC-2 context-dependent behavior)
     const context = [];
@@ -1194,6 +1324,14 @@ export class MorphogenesisEngine {
     if (!node || lineIndex < 0 || lineIndex > 5) return null;
     const mask = 1 << lineIndex;
     const nextBits = (node.genotype.bits ^ mask) & 63;
+
+    this.causalInterventions.push({
+      tick: this.tick,
+      type: 'flip-line',
+      nodeId,
+      lineIndex,
+    });
+
     this.applyGenotypeChange(node, nextBits, mask, 'user-line-flip');
 
     // Propagate subtle resonant crossover to direct recursive children
@@ -1217,12 +1355,26 @@ export class MorphogenesisEngine {
     const prevHex = node.genotype.hexagram;
     const nextHex = getHexagramByBits(nextBits);
     const nextTraits = derivePrimitiveRuleTraits(nextBits);
+    const nextNuclear = analyzeNuclearChain(nextHex.bits);
+    const dimIndex = (node.canonicalAddress?.base || 1) - 1;
+    const nextActivation = evaluateContextualActivation({
+      dimensionId: node.dimensionId || 'D1',
+      dimensionIndex: dimIndex,
+      selfBits: prevHex.bits,
+      candidateBits: nextHex.bits,
+      tick: this.tick,
+      cycleConfig: this.config.cycleConfig,
+      strain: node.phenotype.strain,
+      morphogenBalance: node.genotype.internalState.D2_morphogenB,
+    });
 
     node.genotype.bits = nextHex.bits;
     node.genotype.lines = [...nextHex.lines];
     node.genotype.changingMask = changingMask & 63;
     node.genotype.hexagram = nextHex;
     node.genotype.traits = nextTraits;
+    node.genotype.nuclear = nextNuclear;
+    node.genotype.activation = nextActivation;
     node.genotype.generation += 1;
     node.genotype.colorGenome = mutateGPColorGenome(
       node.genotype.colorGenome,
@@ -1252,6 +1404,21 @@ export class MorphogenesisEngine {
     });
 
     this.metrics.genotypeMutations += 1;
+    this.memory.recordCausalEvent({
+      phenotypeTick: this.tick,
+      genotypeTick: node.genotype.lastGenoTick,
+      operation: 'GENOTYPE_TRANSITION',
+      nodeId: node.id,
+      dimensionId: node.dimensionId,
+      condition: {
+        nuclear: `${nextNuclear.originalNumber}→${nextNuclear.nuclear1Number}→${nextNuclear.nuclear2Number} (${nextNuclear.attractorClass})`,
+        trits: nextActivation.trits,
+        finalTrit: nextActivation.trits.final,
+        cycleFingerprint: nextActivation.cycleEval.fingerprint,
+      },
+      params: { fromBits: prevHex.bits, toBits: nextHex.bits, changingMask, cause },
+      outcome: `H#${prevHex.number} → H#${nextHex.number} (${cause})`,
+    });
     this.ledger.record('GENOTYPE_TRANSITION', {
       tick: this.tick,
       nodeId: node.id,
@@ -1268,6 +1435,11 @@ export class MorphogenesisEngine {
    */
   mutateNodeColor(nodeId = null) {
     const targets = nodeId && this.nodeMap.has(nodeId) ? [this.nodeMap.get(nodeId)] : this.nodes;
+    this.causalInterventions.push({
+      tick: this.tick,
+      type: 'mutate-color',
+      nodeId: nodeId || null,
+    });
     for (let i = 0; i < targets.length; i++) {
       const node = targets[i];
       node.genotype.colorGenome = mutateGPColorGenome(
@@ -1275,6 +1447,15 @@ export class MorphogenesisEngine {
         this.seed + this.tick * 73 + i * 211 + 17
       );
     }
+    this.memory.recordCausalEvent({
+      phenotypeTick: this.tick,
+      genotypeTick: targets[0]?.genotype.lastGenoTick ?? this.tick,
+      operation: 'GP_COLOR_MUTATION',
+      nodeId: nodeId || 'ALL',
+      dimensionId: targets[0]?.dimensionId ?? 'D4',
+      params: { nodeId: nodeId || null, count: targets.length },
+      outcome: `Mutated 3-tree GP RGB expression across ${targets.length} node(s)`,
+    });
     this.ledger.record('GP_COLOR_MUTATION', {
       tick: this.tick,
       nodeId: nodeId || 'ALL',
@@ -1288,6 +1469,13 @@ export class MorphogenesisEngine {
    * Evolve GP RGB trees toward an optional user reference RGB swatch/image sample
    */
   evolveReferenceColor(rgb, label = 'Custom Reference') {
+    this.causalInterventions.push({
+      tick: this.tick,
+      type: 'reference-color',
+      rgb: [...rgb],
+      label,
+    });
+
     this.config.referenceColor = {
       enabled: true,
       rgb: [...rgb],
@@ -1327,6 +1515,15 @@ export class MorphogenesisEngine {
       node.genotype.colorGenome = evolved.genome;
     }
 
+    this.memory.recordCausalEvent({
+      phenotypeTick: this.tick,
+      genotypeTick: this.nodes[0]?.genotype.lastGenoTick ?? this.tick,
+      operation: 'REFERENCE_GP_EVOLUTION',
+      nodeId: 'ALL',
+      dimensionId: 'D4',
+      params: { rgb: [...rgb], label },
+      outcome: `Evolved GP RGB trees toward reference "${label}"`,
+    });
     this.ledger.record('REFERENCE_GP_EVOLUTION', {
       tick: this.tick,
       nodeId: 'ALL',
@@ -1350,12 +1547,27 @@ export class MorphogenesisEngine {
     }
     if (!target) return null;
 
+    this.causalInterventions.push({
+      tick: this.tick,
+      type: 'damage',
+      nodeId: target.id,
+    });
+
     target.damaged = true;
     target.repairProgress = 0.22;
     target.phenotype.growthProgress = 0.22;
     target.phenotype.strain = 0.92;
     target.phenotype.lastFeedbackTick = -999; // Ensure immediate phenotype -> genotype feedback on next step
 
+    this.memory.recordCausalEvent({
+      phenotypeTick: this.tick,
+      genotypeTick: target.genotype.lastGenoTick,
+      operation: 'STRUCTURAL_DAMAGE_APPLIED',
+      nodeId: target.id,
+      dimensionId: target.dimensionId,
+      params: { nodeId: target.id, strain: 0.92 },
+      outcome: `Damaged ${target.role} (strain=0.92); awaiting genotype feedback & repair`,
+    });
     this.ledger.record('STRUCTURAL_DAMAGE_APPLIED', {
       tick: this.tick,
       nodeId: target.id,
@@ -1370,9 +1582,20 @@ export class MorphogenesisEngine {
   }
 
   setConfig(partial) {
+    const nextCycleConfig = partial.cycleConfig
+      ? {
+          ...this.config.cycleConfig,
+          ...partial.cycleConfig,
+          cycles: Array.isArray(partial.cycleConfig.cycles)
+            ? partial.cycleConfig.cycles.map((c) => ({ ...c }))
+            : this.config.cycleConfig.cycles.map((c) => ({ ...c })),
+        }
+      : this.config.cycleConfig;
+
     this.config = {
       ...this.config,
       ...partial,
+      cycleConfig: nextCycleConfig,
       dimensionWeights: {
         ...this.config.dimensionWeights,
         ...(partial.dimensionWeights || {}),
@@ -1382,6 +1605,56 @@ export class MorphogenesisEngine {
         ...(partial.referenceColor || {}),
       },
     };
+
+    // Re-evaluate live geometric expression & activation readouts immediately even if paused
+    if (
+      partial.geometricExpression !== undefined ||
+      partial.geometricInfluence !== undefined ||
+      partial.dimensionWeights !== undefined ||
+      partial.cycleConfig !== undefined
+    ) {
+      if (this.nodes.length > 0) {
+        if (partial.cycleConfig !== undefined) {
+          let inc = 0;
+          let unres = 0;
+          let exc = 0;
+          let stableNodes = 0;
+          let alternatingNodes = 0;
+          for (const node of this.nodes) {
+            const dimIndex = (node.canonicalAddress?.base || 1) - 1;
+            const act = evaluateContextualActivation({
+              dimensionId: node.dimensionId || 'D1',
+              dimensionIndex: dimIndex,
+              selfBits: node.genotype.bits,
+              candidateBits: node.genotype.bits,
+              tick: this.tick,
+              cycleConfig: this.config.cycleConfig,
+              strain: node.phenotype.strain,
+              morphogenBalance: node.genotype.internalState.D2_morphogenB,
+            });
+            node.genotype.activation = act;
+            if (act.trits.final === TRIT.INCLUDE) inc++;
+            else if (act.trits.final === TRIT.EXCLUDE) exc++;
+            else unres++;
+            if (node.genotype.nuclear?.attractorClass === 'stable') stableNodes++;
+            else alternatingNodes++;
+          }
+          const cEval = evaluateCycles(this.tick, this.config.cycleConfig, 0);
+          this.metrics.selectionSummary = {
+            include: inc,
+            unresolved: unres,
+            exclude: exc,
+            stableNodes,
+            alternatingNodes,
+            cycleFingerprint: cEval.fingerprint,
+            roundPeriod: cEval.roundPeriod,
+            roundPosition: cEval.roundPosition,
+          };
+        }
+        this.updateKinematicsAndField();
+      }
+    }
+
     this.geometryVersion += 1;
   }
 
@@ -1392,7 +1665,7 @@ export class MorphogenesisEngine {
   /**
    * Capture a complete deterministic computational state snapshot (Section 8: Memory & Continuity).
    * Records primitive configurations, canonical addresses, parent-child hierarchy, GP color trees,
-   * material expressions, and provenance ledger.
+   * material expressions, causal interventions, and provenance ledger.
    */
   captureSnapshot(label = '') {
     return {
@@ -1407,6 +1680,7 @@ export class MorphogenesisEngine {
       selectedNodeId: this.selectedNodeId,
       config: JSON.parse(JSON.stringify(this.config)),
       metrics: JSON.parse(JSON.stringify(this.metrics)),
+      causalInterventions: this.causalInterventions.map((iv) => JSON.parse(JSON.stringify(iv))),
       ledger: this.ledger.serialize(),
       nodes: this.nodes.map((n) => ({
         id: n.id,
@@ -1429,6 +1703,9 @@ export class MorphogenesisEngine {
           generation: n.genotype.generation,
           kleinState: { ...n.genotype.kleinState, direction: [...n.genotype.kleinState.direction] },
           internalState: { ...n.genotype.internalState },
+          selectionCounts: n.genotype.selectionCounts
+            ? { ...n.genotype.selectionCounts }
+            : { include: 0, unresolved: 0, exclude: 0 },
           colorGenome: cloneGPColorGenome(n.genotype.colorGenome),
           lineageHistory: n.genotype.lineageHistory.map((h) => ({ ...h })),
         },
@@ -1473,17 +1750,53 @@ export class MorphogenesisEngine {
     this.time = snapshot.time;
     this.nextNodeSeq = snapshot.nextNodeSeq;
     this.selectedNodeId = snapshot.selectedNodeId;
-    this.config = JSON.parse(JSON.stringify(snapshot.config));
+
+    const rawConfig = JSON.parse(JSON.stringify(snapshot.config));
+    this.config = {
+      ...rawConfig,
+      cycleConfig: rawConfig.cycleConfig || createDefaultCycleConfig(),
+      geometricExpression: rawConfig.geometricExpression || 'natural-phyllotaxis',
+      geometricInfluence: rawConfig.geometricInfluence ?? 0.45,
+    };
+
     this.metrics = JSON.parse(JSON.stringify(snapshot.metrics));
+    this.causalInterventions = Array.isArray(snapshot.causalInterventions)
+      ? snapshot.causalInterventions.map((iv) => JSON.parse(JSON.stringify(iv)))
+      : [];
     this.ledger = new ProvenanceLedger(420);
     this.ledger.restore(snapshot.ledger);
 
     this.nodes = [];
     this.nodeMap.clear();
 
+    let inc = 0;
+    let unres = 0;
+    let exc = 0;
+    let stableNodes = 0;
+    let alternatingNodes = 0;
+
     for (const raw of snapshot.nodes) {
       const hex = getHexagramByBits(raw.genotype.bits);
       const traits = derivePrimitiveRuleTraits(raw.genotype.bits);
+      const nuclear = analyzeNuclearChain(hex.bits);
+      const dimIndex = (raw.canonicalAddress?.base || 1) - 1;
+      const activation = evaluateContextualActivation({
+        dimensionId: raw.dimensionId || 'D1',
+        dimensionIndex: dimIndex,
+        selfBits: hex.bits,
+        candidateBits: hex.bits,
+        tick: this.tick,
+        cycleConfig: this.config.cycleConfig,
+        strain: raw.phenotype.strain || 0,
+        morphogenBalance: raw.genotype.internalState?.D2_morphogenB ?? 0.5,
+      });
+
+      if (activation.trits.final === TRIT.INCLUDE) inc++;
+      else if (activation.trits.final === TRIT.EXCLUDE) exc++;
+      else unres++;
+      if (nuclear.attractorClass === 'stable') stableNodes++;
+      else alternatingNodes++;
+
       const restored = {
         id: raw.id,
         parentId: raw.parentId,
@@ -1503,6 +1816,11 @@ export class MorphogenesisEngine {
           changingMask: raw.genotype.changingMask,
           hexagram: hex,
           traits,
+          nuclear,
+          activation,
+          selectionCounts: raw.genotype.selectionCounts
+            ? { ...raw.genotype.selectionCounts }
+            : { include: 0, unresolved: 0, exclude: 0 },
           colorGenome: cloneGPColorGenome(raw.genotype.colorGenome),
           cadence: raw.genotype.cadence,
           lastGenoTick: raw.genotype.lastGenoTick,
@@ -1526,6 +1844,18 @@ export class MorphogenesisEngine {
       this.nodes.push(restored);
       this.nodeMap.set(restored.id, restored);
     }
+
+    const cEval = evaluateCycles(this.tick, this.config.cycleConfig, 0);
+    this.metrics.selectionSummary = {
+      include: inc,
+      unresolved: unres,
+      exclude: exc,
+      stableNodes,
+      alternatingNodes,
+      cycleFingerprint: cEval.fingerprint,
+      roundPeriod: cEval.roundPeriod,
+      roundPosition: cEval.roundPosition,
+    };
 
     this.updateKinematicsAndField();
     this.evaluateBondsAndEmergentSpace();

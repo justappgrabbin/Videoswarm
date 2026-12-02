@@ -19,11 +19,17 @@
  */
 
 import {
+  analyzeNuclearChain,
   getHexagramByBits,
   getHexagramByNumber,
   getNuclearBits,
   hexagramResonance,
 } from './iching.js';
+import {
+  createDefaultCycleConfig,
+  evaluateContextualActivation,
+  evaluateCycles,
+} from './activationSelection.js';
 
 export const DIMENSIONS = {
   D1: {
@@ -236,6 +242,7 @@ export class SwarmEngine {
       fieldPersistence: options.fieldPersistence ?? 0.88,
       speedScale: options.speedScale ?? 1.0,
       emergenceThreshold: options.emergenceThreshold ?? 0.52,
+      cycleConfig: options.cycleConfig ? JSON.parse(JSON.stringify(options.cycleConfig)) : createDefaultCycleConfig(),
       dimensionWeights: {
         D1: 1.0,
         D2: 1.0,
@@ -268,6 +275,8 @@ export class SwarmEngine {
       dimensionEnergy: { D1: 0, D2: 0, D3: 0, D4: 0, D5: 0 },
       dominantHexagram: getHexagramByNumber(11),
       emergentUnitCount: 0,
+      ternaryCounts: { include: 0, unresolved: 0, exclude: 0 },
+      cycleFingerprint: '0/5·0/7·0/12',
       history: [], // Ring buffer of last 90 frames for waveform chart
     };
 
@@ -838,11 +847,36 @@ export class SwarmEngine {
       u.address = formatStateSpaceAddress(u);
       u.age += 1;
 
+      // Native Level-1 recursive Nuclear + Ternary + Cyclical evaluation per unit (on async 4-tick cadence)
+      if (!g.nuclear || this.tick % 4 === (u.numericId & 3)) {
+        g.nuclear = analyzeNuclearChain(g.bits);
+        g.activation = evaluateContextualActivation({
+          dimensionId: u.dimensionId,
+          dimensionIndex: DIMENSIONS[u.dimensionId].index,
+          selfBits: g.bits,
+          candidateBits: g.bits,
+          tick: this.tick,
+          cycleConfig: this.config.cycleConfig,
+          strain: 1 - p.coherence,
+          morphogenBalance: p.energy * 0.65,
+        });
+      }
+
       dimEnergy[u.dimensionId] += p.energy;
       dimCounts[u.dimensionId] += 1;
       hexHistogram[g.bits] += 1;
       totalCoherence += p.coherence;
     }
+
+    const tCounts = { include: 0, unresolved: 0, exclude: 0 };
+    for (let i = 0; i < this.units.length; i++) {
+      const ft = this.units[i].genotype.activation?.trits?.final ?? 0;
+      if (ft > 0) tCounts.include++;
+      else if (ft < 0) tCounts.exclude++;
+      else tCounts.unresolved++;
+    }
+    this.metrics.ternaryCounts = tCounts;
+    this.metrics.cycleFingerprint = evaluateCycles(this.tick, this.config.cycleConfig, 0).fingerprint;
 
     // Dissolve aged D5 emergent units whose coherence faded (unless currently inspected by user)
     this.units = units.filter((u) => {

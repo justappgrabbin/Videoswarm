@@ -2,7 +2,21 @@ import React from 'react';
 import { formatGPTree, evaluateGPColor } from '../engine/gpColor.js';
 import { DIMENSIONS } from '../engine/swarmEngine.js';
 import { validateDMSA } from '../engine/ontologyAddress.js';
+import { analyzeNuclearChain } from '../engine/iching.js';
+import { tritLabel } from '../engine/activationSelection.js';
 import type { MorphNode, ProvenanceEntry } from '../engine/types';
+
+function tritColorClass(v: number): string {
+  if (v > 0) return 'text-emerald-400';
+  if (v < 0) return 'text-rose-400';
+  return 'text-amber-300';
+}
+
+function tritShort(v: number): string {
+  if (v > 0) return '+1';
+  if (v < 0) return '-1';
+  return '0';
+}
 
 interface MorphInspectorProps {
   selectedNode: MorphNode | null;
@@ -36,6 +50,8 @@ export const MorphInspector: React.FC<MorphInspectorProps> = ({
   const p = selectedNode.phenotype;
   const addr = selectedNode.canonicalAddress;
   const dmsaCheck = validateDMSA(addr, 'inspector_display');
+  const nuclear = g.nuclear || analyzeNuclearChain(g.bits);
+  const activation = g.activation || null;
   const parentNode = selectedNode.parentId ? allNodes.find((n) => n.id === selectedNode.parentId) : null;
   const childNodes = allNodes.filter((n) => selectedNode.childIds.includes(n.id));
 
@@ -160,6 +176,85 @@ export const MorphInspector: React.FC<MorphInspectorProps> = ({
               </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* Native Activation: Nuclear Extraction (64 -> 16 -> 4) & Balanced Ternary Selection */}
+      <div className="space-y-2 border-t border-slate-800/80 pt-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium text-slate-400">Nuclear Core & Ternary Gate</span>
+          <span
+            className={`font-mono text-[10px] ${
+              nuclear.attractorClass === 'stable' ? 'text-emerald-400' : 'text-amber-300'
+            }`}
+          >
+            {nuclear.attractorClass === 'stable' ? 'Stable Attractor' : 'Alternating 2-Cycle'}
+          </span>
+        </div>
+
+        <div className="rounded border border-slate-800/80 bg-slate-900/90 px-2.5 py-2 font-mono text-[11px] tabular-nums">
+          <div className="flex items-center justify-between text-slate-200">
+            <span>
+              {g.hexagram.unicode} #{String(nuclear.originalNumber).padStart(2, '0')}
+              <span className="mx-1 text-slate-500">→</span>
+              {nuclear.nuclear1Unicode} #{String(nuclear.nuclear1Number).padStart(2, '0')}
+              <span className="mx-1 text-slate-500">→</span>
+              {nuclear.nuclear2Unicode} #{String(nuclear.nuclear2Number).padStart(2, '0')}
+            </span>
+            <span className="text-[10px] text-slate-500">
+              {nuclear.isInNuclear16 ? 'In N-16' : `Step ${nuclear.convergenceSteps}`}
+            </span>
+          </div>
+
+          {activation && (
+            <div className="mt-2 pt-2 border-t border-slate-800/80 space-y-1.5 text-[10px]">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Inputs (Nuc · Cyc · Ctx)</span>
+                <span className="space-x-1.5">
+                  <span className={tritColorClass(activation.trits.nuclear)}>
+                    {tritShort(activation.trits.nuclear)}
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span className={tritColorClass(activation.trits.cyclical)}>
+                    {tritShort(activation.trits.cyclical)}
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span className={tritColorClass(activation.trits.context)}>
+                    {tritShort(activation.trits.context)}
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Ops (AND · OR · STI)</span>
+                <span className="space-x-1.5">
+                  <span className={tritColorClass(activation.trits.gateAnd)}>
+                    {tritShort(activation.trits.gateAnd)}
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span className={tritColorClass(activation.trits.gateOr)}>
+                    {tritShort(activation.trits.gateOr)}
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span className={tritColorClass(activation.trits.stiResolved)}>
+                    {tritShort(activation.trits.stiResolved)}
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between pt-1 border-t border-slate-800/60">
+                <span className="text-slate-400">Verdict</span>
+                <span className={`font-semibold ${tritColorClass(activation.trits.final)}`}>
+                  {tritLabel(activation.trits.final)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-slate-500">
+                <span>Cycles {activation.cycleEval.fingerprint}</span>
+                <span>LCM {activation.cycleEval.roundPeriod}</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

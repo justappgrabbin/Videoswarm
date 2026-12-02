@@ -1,31 +1,53 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Camera,
+  CheckCircle2,
   Circle,
+  Download,
+  FlaskConical,
   Grid3X3,
   Pause,
   Play,
   RotateCcw,
+  ShieldAlert,
   Shuffle,
   SkipForward,
+  Sparkles,
   Square,
+  Upload,
+  X,
+  XCircle,
 } from 'lucide-react';
 import { HEXAGRAMS_BY_NUMBER } from './engine/iching.js';
 import { DIMENSIONS, DIMENSION_LIST, SwarmEngine } from './engine/swarmEngine.js';
 import { SpacetimeVideoRenderer } from './engine/videoRenderer.js';
+import { MORPH_TARGETS, MorphogenesisEngine } from './engine/morphogenesis.js';
+import { runAcceptanceTestSuite } from './engine/acceptanceTests.js';
 import type {
+  AcceptanceSuiteReport,
   DimensionId,
   EngineSnapshot,
+  MorphColorMode,
+  MorphLOD,
+  MorphMeshStats,
+  MorphNode,
+  MorphTargetId,
+  MorphVisualStyle,
   PerceptionLens,
   PointerTool,
+  ProvenanceEntry,
   SwarmUnit,
   VideoMode,
 } from './engine/types';
 import { DimensionWaveform } from './components/DimensionWaveform';
 import { UnitInspector } from './components/UnitInspector';
+import { MorphViewport3D } from './components/MorphViewport3D';
+import { MorphInspector } from './components/MorphInspector';
 
 const FEATURED_HEXAGRAMS = [1, 2, 11, 12, 24, 29, 30, 42, 49, 51, 61, 63, 64];
 
 const VIDEO_MODES: { id: VideoMode; label: string }[] = [
+  { id: 'morph-3d', label: '3D Morphogenesis' },
   { id: 'composite', label: 'Composite' },
   { id: 'pure-video', label: 'Pure Video' },
   { id: 'blueprint', label: 'Blueprint' },
@@ -37,6 +59,26 @@ const POINTER_TOOLS: { id: PointerTool; label: string }[] = [
   { id: 'probe', label: 'Probe' },
   { id: 'mutate', label: 'Mutate' },
   { id: 'gravity', label: 'Attract' },
+];
+
+const MORPH_TARGET_LIST: MorphTargetId[] = [
+  'branching-organism',
+  'articulated-figure',
+  'sculpted-vessel',
+];
+
+const VISUAL_STYLES: { id: MorphVisualStyle; label: string }[] = [
+  { id: 'pbr', label: 'Studio PBR' },
+  { id: 'stylized', label: 'Stylized' },
+  { id: 'glass', label: 'Glass' },
+  { id: 'topology', label: 'Topology' },
+];
+
+const REFERENCE_SWATCHES: { label: string; rgb: [number, number, number]; hex: string }[] = [
+  { label: 'Terracotta', rgb: [0.76, 0.44, 0.3], hex: '#c2704d' },
+  { label: 'Botanical Jade', rgb: [0.24, 0.62, 0.42], hex: '#3d9e6b' },
+  { label: 'Cobalt Glaze', rgb: [0.22, 0.42, 0.78], hex: '#386bc7' },
+  { label: 'Porcelain Ivory', rgb: [0.85, 0.81, 0.74], hex: '#d9cfbd' },
 ];
 
 function buildSampleRoster(units: SwarmUnit[]): SwarmUnit[] {
@@ -59,10 +101,17 @@ function buildSampleRoster(units: SwarmUnit[]): SwarmUnit[] {
 }
 
 export default function App() {
+  // Existing 2D Swarm Engine & Video Renderer (preserved intact)
   const engineRef = useRef<SwarmEngine | null>(null);
   const rendererRef = useRef<SpacetimeVideoRenderer | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Upgraded 3D Recursive Morphogenesis Engine & WebGL Canvas ref
+  const morphEngineRef = useRef<any>(null);
+  const morphCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const refFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
 
@@ -78,16 +127,63 @@ export default function App() {
   if (!rendererRef.current) {
     rendererRef.current = new SpacetimeVideoRenderer(192, 108);
   }
+  if (!morphEngineRef.current) {
+    const me = new MorphogenesisEngine({ targetId: 'branching-organism', seed: 42064 });
+    me.develop(54);
+    morphEngineRef.current = me;
+  }
 
   const [isPlaying, setIsPlaying] = useState(true);
-  const [videoMode, setVideoMode] = useState<VideoMode>('composite');
+  const [videoMode, setVideoMode] = useState<VideoMode>('morph-3d');
   const [lens, setLens] = useState<PerceptionLens>('ALL');
   const [pointerTool, setPointerTool] = useState<PointerTool>('impulse');
   const [showMarkers, setShowMarkers] = useState(true);
   const [showLinks, setShowLinks] = useState(true);
   const [showGrid, setShowGrid] = useState(false);
 
-  // Tunable spacetime parameters
+  // 3D Morphogenesis UI State
+  const [morphTarget, setMorphTarget] = useState<MorphTargetId>('branching-organism');
+  const [visualStyle, setVisualStyle] = useState<MorphVisualStyle>('pbr');
+  const [morphLod, setMorphLod] = useState<MorphLOD>('medium');
+  const [morphColorMode, setMorphColorMode] = useState<MorphColorMode>('gp');
+  const [showSkeleton, setShowSkeleton] = useState(true);
+  const [morphDimWeights, setMorphDimWeights] = useState({ D1: 1, D2: 1, D3: 1, D4: 1 });
+  const [morphRevision, setMorphRevision] = useState(1);
+  const [selectedMorphNodeId, setSelectedMorphNodeId] = useState<string | null>(
+    () => morphEngineRef.current?.selectedNodeId ?? null
+  );
+  const [meshStats, setMeshStats] = useState<MorphMeshStats>({
+    vertexCount: 0,
+    triangleCount: 0,
+    volumeEstimate: 0,
+    extractMs: 0,
+    lod: 'medium',
+    uniqueColorBuckets: 0,
+  });
+  const [savedSnapshot, setSavedSnapshot] = useState<any>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [testReport, setTestReport] = useState<AcceptanceSuiteReport | null>(null);
+  const [showTestDrawer, setShowTestDrawer] = useState(false);
+
+  // Synced snapshot of 3D morph engine for Inspector & Telemetry strip
+  const [morphUiState, setMorphUiState] = useState<{
+    tick: number;
+    nodes: MorphNode[];
+    selectedNode: MorphNode | null;
+    provenance: ProvenanceEntry[];
+    metrics: any;
+  }>(() => {
+    const me = morphEngineRef.current;
+    return {
+      tick: me.tick,
+      nodes: [...me.nodes],
+      selectedNode: me.getSelectedNode(),
+      provenance: me.ledger.getRecent(16),
+      metrics: { ...me.metrics },
+    };
+  });
+
+  // Tunable 2D spacetime parameters
   const [persistence, setPersistence] = useState(0.89);
   const [coupling, setCoupling] = useState(0.62);
   const [mutationRate, setMutationRate] = useState(0.28);
@@ -100,17 +196,11 @@ export default function App() {
     D5: 1,
   });
 
-  // Live cursor coordinate readout
   const [cursorCoord, setCursorCoord] = useState<{ x: number; y: number } | null>(null);
-
-  // Recording state (real-time pure-JS WebM capture)
   const [isRecording, setIsRecording] = useState(false);
   const [recordingNotice, setRecordingNotice] = useState<string | null>(null);
-
-  // Selected hexagram for symbolic field injection
   const [seedHexNum, setSeedHexNum] = useState<number>(11);
 
-  // Throttled React snapshot from the pure-JS engine (12Hz UI updates, 60Hz canvas video)
   const [snapshot, setSnapshot] = useState<EngineSnapshot>(() => {
     const eng = engineRef.current!;
     return {
@@ -128,7 +218,6 @@ export default function App() {
     };
   });
 
-  // Keep refs of live render options so RAF loop runs without re-binding
   const optionsRef = useRef({
     isPlaying,
     videoMode,
@@ -145,6 +234,26 @@ export default function App() {
     showLinks,
     showGrid,
   };
+
+  const flashNotice = useCallback((msg: string) => {
+    setStatusNotice(msg);
+    window.setTimeout(() => {
+      setStatusNotice((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  }, []);
+
+  const syncMorphState = useCallback(() => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    setSelectedMorphNodeId(me.selectedNodeId);
+    setMorphUiState({
+      tick: me.tick,
+      nodes: [...me.nodes],
+      selectedNode: me.getSelectedNode(),
+      provenance: me.ledger.getRecent(16),
+      metrics: { ...me.metrics },
+    });
+  }, []);
 
   const syncSnapshot = useCallback(() => {
     const eng = engineRef.current;
@@ -175,7 +284,7 @@ export default function App() {
     });
   }, []);
 
-  // Push config updates into the pure JS engine
+  // Push 2D config updates
   useEffect(() => {
     engineRef.current?.setConfig({
       fieldPersistence: persistence,
@@ -190,8 +299,20 @@ export default function App() {
     engineRef.current?.setPointer({ tool: pointerTool });
   }, [pointerTool]);
 
-  // Main 60fps Pure JavaScript Spacetime Video Loop + Canvas ResizeObserver
+  // Push 3D dimension & color config updates
   useEffect(() => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    me.setConfig({
+      dimensionWeights: morphDimWeights,
+      colorMode: morphColorMode,
+    });
+    setMorphRevision((r) => r + 1);
+  }, [morphDimWeights, morphColorMode]);
+
+  // Main 60fps Pure JavaScript 2D Spacetime Video Loop (runs only when viewing 2D modes)
+  useEffect(() => {
+    if (videoMode === 'morph-3d') return;
     const canvas = canvasRef.current;
     const container = stageContainerRef.current;
     if (!canvas || !container) return;
@@ -255,14 +376,13 @@ export default function App() {
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [syncSnapshot]);
+  }, [videoMode, syncSnapshot]);
 
-  // Canvas pointer handlers (direct interactive video synthesis + unit probing)
+  // 2D Canvas pointer handlers
   const getNormalizedCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     let nx = (e.clientX - rect.left) / rect.width;
     const ny = (e.clientY - rect.top) / rect.height;
-    // In dual-split mode, map right half coordinates cleanly to 0..1 phenotype space
     if (videoMode === 'dual-split' && nx >= 0.5) {
       nx = (nx - 0.5) * 2;
     }
@@ -277,14 +397,11 @@ export default function App() {
     if (!eng) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const { nx, ny } = getNormalizedCoords(e);
-
-    // Clicking near a unit always lets you inspect it in Probe mode, or if clicked directly in other modes
     const nearest = eng.findNearestUnit(nx, ny, pointerTool === 'probe' ? 0.12 : 0.045);
     if (nearest) {
       eng.selectedUnitId = nearest.id;
       syncSnapshot();
     }
-
     eng.setPointer({ active: true, down: true, x: nx, y: ny, tool: pointerTool });
     setCursorCoord({ x: nx, y: ny });
   };
@@ -306,7 +423,156 @@ export default function App() {
     setCursorCoord(null);
   };
 
-  // Interactive controls
+  // 3D Morphogenesis Interactive Handlers
+  const handleSelectMorphTarget = (targetId: MorphTargetId) => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    setMorphTarget(targetId);
+    me.reset(targetId, me.seed);
+    me.develop(54);
+    setMorphRevision((r) => r + 1);
+    syncMorphState();
+  };
+
+  const handleGrowFromSeed = () => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    me.reset(morphTarget, Math.floor(Math.random() * 89999) + 10000);
+    setIsPlaying(true);
+    setMorphRevision((r) => r + 1);
+    syncMorphState();
+    flashNotice('Reset to Depth-0 primitive seed — growing recursively');
+  };
+
+  const handleMorphStepOnce = () => {
+    setIsPlaying(false);
+    morphEngineRef.current?.step(0.032);
+    setMorphRevision((r) => r + 1);
+    syncMorphState();
+  };
+
+  const handleSelectMorphNode = useCallback(
+    (nodeId: string) => {
+      const me = morphEngineRef.current;
+      if (!me) return;
+      me.selectedNodeId = nodeId;
+      syncMorphState();
+    },
+    [syncMorphState]
+  );
+
+  const handleMorphFlipLine = (nodeId: string, lineIndex: number) => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    me.flipNodeLine(nodeId, lineIndex);
+    setMorphRevision((r) => r + 1);
+    syncMorphState();
+  };
+
+  const handleMorphMutateColor = (nodeId: string | null) => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    me.mutateNodeColor(nodeId);
+    setMorphColorMode('gp');
+    setMorphRevision((r) => r + 1);
+    syncMorphState();
+  };
+
+  const handleMorphDamage = (nodeId: string | null = null) => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    const target = me.applyStructuralDamage(nodeId);
+    setIsPlaying(true);
+    setMorphRevision((r) => r + 1);
+    syncMorphState();
+    if (target) {
+      flashNotice(`Damaged ${target.role} (${target.id}) — observing phenotype→genotype repair`);
+    }
+  };
+
+  const handleApplyReferenceSwatch = (rgb: [number, number, number], label: string) => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    me.evolveReferenceColor(rgb, label);
+    setMorphColorMode('reference');
+    setMorphRevision((r) => r + 1);
+    syncMorphState();
+    flashNotice(`GP RGB trees evolved toward "${label}"`);
+  };
+
+  const handleReferenceImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, 24, 24);
+        const data = ctx.getImageData(0, 0, 24, 24).data;
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          r += data[i];
+          g += data[i + 1];
+          b += data[i + 2];
+          n++;
+        }
+        if (n > 0) {
+          const avg: [number, number, number] = [r / (n * 255), g / (n * 255), b / (n * 255)];
+          handleApplyReferenceSwatch(avg, file.name.slice(0, 20));
+        }
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+    e.target.value = '';
+  };
+
+  const handleCaptureSnapshot = () => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    const snap = me.captureSnapshot();
+    setSavedSnapshot(snap);
+    flashNotice(`Snapshot captured (${snap.nodes.length} nodes @ tick ${snap.tick})`);
+  };
+
+  const handleReconstructSnapshot = () => {
+    const me = morphEngineRef.current;
+    if (!me || !savedSnapshot) return;
+    me.reconstructFromSnapshot(savedSnapshot);
+    setMorphTarget(me.targetId);
+    setMorphColorMode(me.config.colorMode);
+    setMorphRevision((r) => r + 1);
+    syncMorphState();
+    flashNotice(`Reconstructed "${savedSnapshot.label}"`);
+  };
+
+  const handleExportSnapshotJson = () => {
+    const me = morphEngineRef.current;
+    if (!me) return;
+    const snap = me.captureSnapshot();
+    const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `hexaswarm-morph-${me.targetId}-t${me.tick}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    flashNotice('Exported provenance & state snapshot (.json)');
+  };
+
+  const handleRunAcceptanceTests = () => {
+    const report = runAcceptanceTestSuite() as AcceptanceSuiteReport;
+    setTestReport(report);
+    setShowTestDrawer(true);
+  };
+
+  // 2D Interactive controls
   const handleStepOnce = () => {
     setIsPlaying(false);
     engineRef.current?.step(0.016);
@@ -348,7 +614,7 @@ export default function App() {
     syncSnapshot();
   };
 
-  // Live WebM Video Recording from Pure JS Canvas (no neural nets, real interactive video capture)
+  // Live WebM Video Recording from active Pure JS Canvas (works for both 3D WebGL and 2D modes!)
   const handleToggleRecord = () => {
     if (isRecording) {
       mediaRecorderRef.current?.stop();
@@ -356,14 +622,14 @@ export default function App() {
       return;
     }
 
-    const canvas = canvasRef.current;
-    if (!canvas || typeof MediaRecorder === 'undefined') {
+    const activeCanvas = videoMode === 'morph-3d' ? morphCanvasRef.current : canvasRef.current;
+    if (!activeCanvas || typeof MediaRecorder === 'undefined') {
       setRecordingNotice('Video capture is unavailable in this browser.');
       return;
     }
 
     try {
-      const stream = canvas.captureStream(30);
+      const stream = activeCanvas.captureStream(30);
       const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
         ? 'video/webm;codecs=vp9'
         : 'video/webm';
@@ -381,7 +647,7 @@ export default function App() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `hexaswarm-spacetime-${Date.now()}.webm`;
+        a.download = `hexaswarm-${videoMode}-${Date.now()}.webm`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -400,23 +666,24 @@ export default function App() {
   };
 
   const activeLensMeta = lens !== 'ALL' ? DIMENSIONS[lens] : null;
+  const isMorph3D = videoMode === 'morph-3d';
 
   return (
     <div className="min-h-screen lg:h-screen flex flex-col bg-[#07090E] text-slate-100 overflow-x-hidden lg:overflow-hidden">
-      {/* Top Bar: Strict 3-Zone Contract (Wordmark — 4 Single-Line Nav Links — 1 Primary Action) */}
+      {/* Top Bar: Strict 3-Zone Contract (Wordmark — 5 Single-Line View Mode Links — 1 Primary Action) */}
       <header className="h-14 shrink-0 border-b border-slate-800/90 bg-[#090C13] px-5 flex items-center justify-between gap-8">
         <a
           href="#stage"
           onClick={(e) => {
             e.preventDefault();
-            setVideoMode('composite');
+            setVideoMode('morph-3d');
           }}
           className="font-display text-lg font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
         >
           HexaSwarm
         </a>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm" aria-label="Video synthesis view modes">
+        <nav className="hidden md:flex items-center gap-6 text-sm" aria-label="Synthesis view modes">
           {VIDEO_MODES.map((m) => {
             const active = videoMode === m.id;
             return (
@@ -474,386 +741,837 @@ export default function App() {
             ))}
           </div>
 
-          {/* Playback & Canvas Interaction Tool */}
-          <div className="p-4 border-b border-slate-800/80 space-y-3">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setIsPlaying((p) => !p)}
-                className="flex-1 px-3 py-2 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span>{isPlaying ? 'Pause' : 'Play'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleStepOnce}
-                className="px-3 py-2 text-xs font-medium rounded border border-slate-800 hover:bg-slate-800/70 text-slate-300 flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-                title="Advance one spacetime frame"
-              >
-                <SkipForward className="w-3.5 h-3.5" />
-                <span>Step</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="px-3 py-2 text-xs font-medium rounded border border-slate-800 hover:bg-slate-800/70 text-slate-300 flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-                title="Reset and reseed swarm"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset</span>
-              </button>
-            </div>
-
-            <div>
-              <div className="text-[11px] text-slate-400 mb-1.5">Canvas Pointer Action</div>
-              <div className="grid grid-cols-4 gap-1 p-1 bg-[#07090E] border border-slate-800/80 rounded">
-                {POINTER_TOOLS.map((tool) => (
+          {isMorph3D ? (
+            <>
+              {/* 3D Playback & Seed Controls */}
+              <div className="p-4 border-b border-slate-800/80 space-y-3">
+                <div className="flex items-center gap-1.5">
                   <button
-                    key={tool.id}
                     type="button"
-                    onClick={() => setPointerTool(tool.id)}
-                    className={`py-1.5 text-xs rounded transition-colors whitespace-nowrap cursor-pointer ${
-                      pointerTool === tool.id
-                        ? 'bg-slate-800 text-amber-300 font-medium'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
+                    onClick={() => setIsPlaying((p) => !p)}
+                    className="flex-1 px-3 py-2 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    {tool.label}
+                    {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    <span>{isPlaying ? 'Pause' : 'Play'}</span>
                   </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Five Dimensions & Perception Lens Matrix */}
-          <div className="p-4 border-b border-slate-800/80">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="font-display text-xs font-semibold text-slate-200">
-                Five Dimensions & Perception Lens
-              </h2>
-              {lens !== 'ALL' && (
-                <button
-                  type="button"
-                  onClick={() => setLens('ALL')}
-                  className="text-[11px] text-amber-400 hover:text-amber-300 cursor-pointer whitespace-nowrap"
-                >
-                  Show All
-                </button>
-              )}
-            </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
-              Select any dimension to view the whole swarm through its own rules, direction, and 5-within-1 perception.
-            </p>
-
-            <div className="space-y-2.5">
-              {DIMENSION_LIST.map((dim) => {
-                const isLens = lens === dim.id;
-                const weight = dimWeights[dim.id as DimensionId];
-                return (
-                  <div
-                    key={dim.id}
-                    className={`rounded border px-3 py-2 transition-colors ${
-                      isLens
-                        ? 'bg-slate-800/70 border-amber-500/60'
-                        : 'bg-[#07090E]/70 border-slate-800/80 hover:border-slate-700'
-                    }`}
+                  <button
+                    type="button"
+                    onClick={handleMorphStepOnce}
+                    className="px-2.5 py-2 text-xs font-medium rounded border border-slate-800 hover:bg-slate-800/70 text-slate-300 flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                    title="Advance one morphogenesis tick"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setLens(isLens ? 'ALL' : (dim.id as DimensionId))}
-                        className="flex items-center gap-2 text-left min-w-0 cursor-pointer"
-                      >
-                        <span
-                          className="font-mono text-xs font-semibold shrink-0"
-                          style={{ color: dim.colorHex }}
+                    <SkipForward className="w-3.5 h-3.5" />
+                    <span>Step</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGrowFromSeed}
+                    className="px-2.5 py-2 text-xs font-medium rounded border border-slate-800 hover:bg-slate-800/70 text-amber-300 flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                    title="Reset to Level-0 primitive seed and watch recursive growth live"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Seed</span>
+                  </button>
+                </div>
+
+                {/* Rule-Seeded Developmental Targets */}
+                <div>
+                  <div className="text-[11px] text-slate-400 mb-1.5">Rule-Seeded Developmental Target</div>
+                  <div className="space-y-1.5">
+                    {MORPH_TARGET_LIST.map((tid) => {
+                      const t = MORPH_TARGETS[tid];
+                      const active = morphTarget === tid;
+                      return (
+                        <button
+                          key={tid}
+                          type="button"
+                          onClick={() => handleSelectMorphTarget(tid)}
+                          className={`w-full text-left rounded border px-3 py-2 transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-slate-800/80 border-amber-500/60 text-slate-100'
+                              : 'bg-[#07090E]/70 border-slate-800/80 text-slate-300 hover:border-slate-700'
+                          }`}
                         >
-                          {dim.id}{dim.arrow}
-                        </span>
-                        <span className="text-xs font-medium text-slate-100 truncate">
+                          <div className="flex items-center justify-between text-xs font-medium">
+                            <span>{t.name}</span>
+                            <span className="font-mono text-[10px] text-slate-500">H#{t.seedHexagram}</span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500 leading-snug">{t.subtitle}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Surface Shading, Adaptive LOD & Compositional GP RGB */}
+              <div className="p-4 border-b border-slate-800/80 space-y-3">
+                <div>
+                  <div className="text-[11px] text-slate-400 mb-1.5">3D Surface Shading</div>
+                  <div className="grid grid-cols-4 gap-1 p-1 bg-[#07090E] border border-slate-800/80 rounded">
+                    {VISUAL_STYLES.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setVisualStyle(st.id)}
+                        className={`py-1.5 text-[11px] rounded transition-colors whitespace-nowrap cursor-pointer ${
+                          visualStyle === st.id
+                            ? 'bg-slate-800 text-amber-300 font-medium'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                    <span>Adaptive Surface LOD</span>
+                    <span className="font-mono tabular-nums text-slate-500">
+                      {meshStats.extractMs.toFixed(1)}ms
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 p-1 bg-[#07090E] border border-slate-800/80 rounded">
+                    {(['low', 'medium', 'high'] as MorphLOD[]).map((lvl) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setMorphLod(lvl)}
+                        className={`py-1 text-[11px] capitalize rounded transition-colors cursor-pointer ${
+                          morphLod === lvl
+                            ? 'bg-slate-800 text-amber-300 font-medium'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {lvl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                    <span>Generative Color Source</span>
+                    <button
+                      type="button"
+                      onClick={() => handleMorphMutateColor(null)}
+                      className="text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Mutate GP</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 p-1 bg-[#07090E] border border-slate-800/80 rounded">
+                    {(
+                      [
+                        { id: 'gp', label: 'GP Trees' },
+                        { id: 'reference', label: 'Ref-Guided' },
+                        { id: 'dimension', label: 'Dim Inspect' },
+                      ] as { id: MorphColorMode; label: string }[]
+                    ).map((cm) => (
+                      <button
+                        key={cm.id}
+                        type="button"
+                        onClick={() => setMorphColorMode(cm.id)}
+                        className={`py-1 text-[11px] rounded transition-colors cursor-pointer ${
+                          morphColorMode === cm.id
+                            ? 'bg-slate-800 text-amber-300 font-medium'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {cm.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Optional Reference-Guided Palette / Local Image Sampler */}
+                  {morphColorMode === 'reference' && (
+                    <div className="mt-2 space-y-2 rounded border border-slate-800/80 bg-[#07090E]/70 p-2.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400">Reference Target</span>
+                        <button
+                          type="button"
+                          onClick={() => refFileInputRef.current?.click()}
+                          className="text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Upload className="w-3 h-3" />
+                          <span>Sample Image</span>
+                        </button>
+                        <input
+                          ref={refFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handleReferenceImageUpload}
+                          className="hidden"
+                        />
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {REFERENCE_SWATCHES.map((sw) => (
+                          <button
+                            key={sw.label}
+                            type="button"
+                            onClick={() => handleApplyReferenceSwatch(sw.rgb, sw.label)}
+                            title={sw.label}
+                            className="h-6 rounded border border-slate-700 hover:border-slate-300 transition-colors cursor-pointer"
+                            style={{ backgroundColor: sw.hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 4 Contributing Dimensions -> Emergent Space (D5) */}
+              <div className="p-4 border-b border-slate-800/80 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-xs font-semibold text-slate-200">
+                    4 Contributing Dimensions
+                  </h2>
+                  <span className="font-mono text-[11px] tabular-nums text-amber-200">
+                    D5◈ {Math.round((morphUiState.metrics.emergentSpaceCoherence || 0) * 100)}%
+                  </span>
+                </div>
+                {(['D1', 'D2', 'D3', 'D4'] as const).map((dimId) => {
+                  const dim = DIMENSIONS[dimId];
+                  const val = morphDimWeights[dimId];
+                  return (
+                    <div key={dimId} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-300">
+                          <span className="font-mono font-semibold mr-1.5" style={{ color: dim.colorHex }}>
+                            {dim.id}{dim.arrow}
+                          </span>
                           {dim.name}
                         </span>
-                      </button>
-                      <span className="text-[11px] text-slate-400 whitespace-nowrap shrink-0">
-                        {dim.markerRule}
-                      </span>
+                        <span className="font-mono tabular-nums text-slate-400">{Math.round(val * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1.5}
+                        step={0.05}
+                        value={val}
+                        aria-label={`${dim.name} morphogenesis weight`}
+                        onChange={(e) =>
+                          setMorphDimWeights((prev) => ({
+                            ...prev,
+                            [dimId]: parseFloat(e.target.value),
+                          }))
+                        }
+                        className="lab-slider"
+                      />
                     </div>
-
-                    <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-                      <span>{dim.directionLabel}</span>
-                      <span className="font-mono tabular-nums text-slate-400">
-                        {Math.round(weight * 100)}%
-                      </span>
-                    </div>
-
-                    <input
-                      type="range"
-                      min={0}
-                      max={1.5}
-                      step={0.05}
-                      value={weight}
-                      aria-label={`${dim.name} weight`}
-                      onChange={(e) =>
-                        setDimWeights((prev) => ({
-                          ...prev,
-                          [dim.id]: parseFloat(e.target.value),
-                        }))
-                      }
-                      className="lab-slider mt-2"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Symbolic I Ching Field Injection */}
-          <div className="p-4 border-b border-slate-800/80">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="font-display text-xs font-semibold text-slate-200">
-                I Ching Symbolic Seed
-              </h2>
-              <span className="text-[11px] text-slate-400">
-                Target: {lens === 'ALL' ? 'All 5D' : DIMENSIONS[lens].name}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <select
-                aria-label="Select I Ching hexagram seed"
-                value={seedHexNum}
-                onChange={(e) => setSeedHexNum(Number(e.target.value))}
-                className="flex-1 min-w-0 bg-[#07090E] border border-slate-800 rounded px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-              >
-                {FEATURED_HEXAGRAMS.map((num) => {
-                  const h = HEXAGRAMS_BY_NUMBER[num];
-                  return (
-                    <option key={num} value={num}>
-                      {h.unicode} #{String(h.number).padStart(2, '0')} {h.name}
-                    </option>
                   );
                 })}
-              </select>
-              <button
-                type="button"
-                onClick={handleInjectHexagram}
-                className="px-3 py-2 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100 whitespace-nowrap cursor-pointer"
-              >
-                Apply
-              </button>
-              <button
-                type="button"
-                onClick={handleRandomCast}
-                title="Cast random hexagram"
-                className="p-2 rounded border border-slate-800 hover:bg-slate-800/70 text-slate-300 cursor-pointer"
-              >
-                <Shuffle className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Spacetime Video Synthesis Parameters */}
-          <div className="p-4 space-y-3.5">
-            <h2 className="font-display text-xs font-semibold text-slate-200">
-              Video Field Parameters
-            </h2>
-
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-400">Field Persistence</span>
-                <span className="font-mono tabular-nums text-slate-200">
-                  {persistence.toFixed(2)} τ
-                </span>
               </div>
-              <input
-                type="range"
-                min={0.74}
-                max={0.95}
-                step={0.01}
-                value={persistence}
-                onChange={(e) => setPersistence(parseFloat(e.target.value))}
-                className="lab-slider"
-              />
-            </div>
 
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-400">Hexagram Coupling</span>
-                <span className="font-mono tabular-nums text-slate-200">
-                  {coupling.toFixed(2)} κ
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.02}
-                value={coupling}
-                onChange={(e) => setCoupling(parseFloat(e.target.value))}
-                className="lab-slider"
-              />
-            </div>
+              {/* Structural Repair, Provenance Snapshots & Executable Acceptance Tests */}
+              <div className="p-4 space-y-2">
+                <h2 className="font-display text-xs font-semibold text-slate-200 mb-1">
+                  Continuity, Repair & Verification
+                </h2>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleMorphDamage(null)}
+                    className="px-2.5 py-1.5 text-[11px] font-medium rounded border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                    <span>Damage / Repair</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCaptureSnapshot}
+                    className="px-2.5 py-1.5 text-[11px] font-medium rounded border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Snapshot</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!savedSnapshot}
+                    onClick={handleReconstructSnapshot}
+                    className={`px-2.5 py-1.5 text-[11px] font-medium rounded border flex items-center justify-center gap-1.5 ${
+                      savedSnapshot
+                        ? 'border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 cursor-pointer'
+                        : 'border-slate-800 bg-slate-900/50 text-slate-600 cursor-not-allowed'
+                    }`}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reconstruct</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportSnapshotJson}
+                    className="px-2.5 py-1.5 text-[11px] font-medium rounded border border-slate-800 hover:bg-slate-800/70 text-slate-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export JSON</span>
+                  </button>
+                </div>
 
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-400">Changing-Line Mutation</span>
-                <span className="font-mono tabular-nums text-slate-200">
-                  {Math.round(mutationRate * 100)}%
-                </span>
+                <button
+                  type="button"
+                  onClick={handleRunAcceptanceTests}
+                  className="w-full mt-1 px-3 py-2 text-xs font-medium rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  <span>
+                    {testReport
+                      ? `Acceptance Tests: ${testReport.passedCount}/${testReport.totalCount} Passed`
+                      : 'Run Acceptance Test Suite (9 Tests)'}
+                  </span>
+                </button>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={0.85}
-                step={0.02}
-                value={mutationRate}
-                onChange={(e) => setMutationRate(parseFloat(e.target.value))}
-                className="lab-slider"
-              />
-            </div>
+            </>
+          ) : (
+            <>
+              {/* Preserved 2D Playback & Canvas Interaction Tool */}
+              <div className="p-4 border-b border-slate-800/80 space-y-3">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsPlaying((p) => !p)}
+                    className="flex-1 px-3 py-2 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStepOnce}
+                    className="px-3 py-2 text-xs font-medium rounded border border-slate-800 hover:bg-slate-800/70 text-slate-300 flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                    title="Advance one spacetime frame"
+                  >
+                    <SkipForward className="w-3.5 h-3.5" />
+                    <span>Step</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="px-3 py-2 text-xs font-medium rounded border border-slate-800 hover:bg-slate-800/70 text-slate-300 flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                    title="Reset and reseed swarm"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
+                  </button>
+                </div>
 
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-400">Units per Dimension</span>
-                <span className="font-mono tabular-nums text-slate-200">
-                  {unitsPerDim} pairs
-                </span>
+                <div>
+                  <div className="text-[11px] text-slate-400 mb-1.5">Canvas Pointer Action</div>
+                  <div className="grid grid-cols-4 gap-1 p-1 bg-[#07090E] border border-slate-800/80 rounded">
+                    {POINTER_TOOLS.map((tool) => (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => setPointerTool(tool.id)}
+                        className={`py-1.5 text-xs rounded transition-colors whitespace-nowrap cursor-pointer ${
+                          pointerTool === tool.id
+                            ? 'bg-slate-800 text-amber-300 font-medium'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {tool.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <input
-                type="range"
-                min={8}
-                max={24}
-                step={2}
-                value={unitsPerDim}
-                onChange={(e) => setUnitsPerDim(parseInt(e.target.value, 10))}
-                className="lab-slider"
-              />
-            </div>
-          </div>
+
+              {/* Five Dimensions & Perception Lens Matrix */}
+              <div className="p-4 border-b border-slate-800/80">
+                <div className="flex items-center justify-between mb-2">
+                  <h2 className="font-display text-xs font-semibold text-slate-200">
+                    Five Dimensions & Perception Lens
+                  </h2>
+                  {lens !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => setLens('ALL')}
+                      className="text-[11px] text-amber-400 hover:text-amber-300 cursor-pointer whitespace-nowrap"
+                    >
+                      Show All
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
+                  Select any dimension to view the whole swarm through its own rules, direction, and 5-within-1 perception.
+                </p>
+
+                <div className="space-y-2.5">
+                  {DIMENSION_LIST.map((dim) => {
+                    const isLens = lens === dim.id;
+                    const weight = dimWeights[dim.id as DimensionId];
+                    return (
+                      <div
+                        key={dim.id}
+                        className={`rounded border px-3 py-2 transition-colors ${
+                          isLens
+                            ? 'bg-slate-800/70 border-amber-500/60'
+                            : 'bg-[#07090E]/70 border-slate-800/80 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setLens(isLens ? 'ALL' : (dim.id as DimensionId))}
+                            className="flex items-center gap-2 text-left min-w-0 cursor-pointer"
+                          >
+                            <span
+                              className="font-mono text-xs font-semibold shrink-0"
+                              style={{ color: dim.colorHex }}
+                            >
+                              {dim.id}{dim.arrow}
+                            </span>
+                            <span className="text-xs font-medium text-slate-100 truncate">
+                              {dim.name}
+                            </span>
+                          </button>
+                          <span className="text-[11px] text-slate-400 whitespace-nowrap shrink-0">
+                            {dim.markerRule}
+                          </span>
+                        </div>
+
+                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                          <span>{dim.directionLabel}</span>
+                          <span className="font-mono tabular-nums text-slate-400">
+                            {Math.round(weight * 100)}%
+                          </span>
+                        </div>
+
+                        <input
+                          type="range"
+                          min={0}
+                          max={1.5}
+                          step={0.05}
+                          value={weight}
+                          aria-label={`${dim.name} weight`}
+                          onChange={(e) =>
+                            setDimWeights((prev) => ({
+                              ...prev,
+                              [dim.id]: parseFloat(e.target.value),
+                            }))
+                          }
+                          className="lab-slider mt-2"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Symbolic I Ching Field Injection */}
+              <div className="p-4 border-b border-slate-800/80">
+                <div className="flex items-center justify-between mb-2">
+                  <h2 className="font-display text-xs font-semibold text-slate-200">
+                    I Ching Symbolic Seed
+                  </h2>
+                  <span className="text-[11px] text-slate-400">
+                    Target: {lens === 'ALL' ? 'All 5D' : DIMENSIONS[lens].name}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Select I Ching hexagram seed"
+                    value={seedHexNum}
+                    onChange={(e) => setSeedHexNum(Number(e.target.value))}
+                    className="flex-1 min-w-0 bg-[#07090E] border border-slate-800 rounded px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                  >
+                    {FEATURED_HEXAGRAMS.map((num) => {
+                      const h = HEXAGRAMS_BY_NUMBER[num];
+                      return (
+                        <option key={num} value={num}>
+                          {h.unicode} #{String(h.number).padStart(2, '0')} {h.name}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleInjectHexagram}
+                    className="px-3 py-2 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100 whitespace-nowrap cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRandomCast}
+                    title="Cast random hexagram"
+                    className="p-2 rounded border border-slate-800 hover:bg-slate-800/70 text-slate-300 cursor-pointer"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Spacetime Video Synthesis Parameters */}
+              <div className="p-4 space-y-3.5">
+                <h2 className="font-display text-xs font-semibold text-slate-200">
+                  Video Field Parameters
+                </h2>
+
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-400">Field Persistence</span>
+                    <span className="font-mono tabular-nums text-slate-200">
+                      {persistence.toFixed(2)} τ
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.74}
+                    max={0.95}
+                    step={0.01}
+                    value={persistence}
+                    onChange={(e) => setPersistence(parseFloat(e.target.value))}
+                    className="lab-slider"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-400">Hexagram Coupling</span>
+                    <span className="font-mono tabular-nums text-slate-200">
+                      {coupling.toFixed(2)} κ
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={coupling}
+                    onChange={(e) => setCoupling(parseFloat(e.target.value))}
+                    className="lab-slider"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-400">Changing-Line Mutation</span>
+                    <span className="font-mono tabular-nums text-slate-200">
+                      {Math.round(mutationRate * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.85}
+                    step={0.02}
+                    value={mutationRate}
+                    onChange={(e) => setMutationRate(parseFloat(e.target.value))}
+                    className="lab-slider"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-400">Units per Dimension</span>
+                    <span className="font-mono tabular-nums text-slate-200">
+                      {unitsPerDim} pairs
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={8}
+                    max={24}
+                    step={2}
+                    value={unitsPerDim}
+                    onChange={(e) => setUnitsPerDim(parseInt(e.target.value, 10))}
+                    className="lab-slider"
+                  />
+                </div>
+              </div>
+            </>
+          )}
         </aside>
 
-        {/* Center Main Video Canvas Stage + Live Waveform Strip */}
+        {/* Center Main Stage */}
         <main id="stage" className="flex-1 min-w-0 flex flex-col bg-[#07090E]">
-          {/* Stage Utility Strip (kept inside workspace, never in Top Bar) */}
+          {/* Stage Utility Strip */}
           <div className="h-10 shrink-0 border-b border-slate-800/80 bg-[#090C13] px-4 flex items-center justify-between gap-4 text-xs">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="text-slate-400 whitespace-nowrap">
-                Lens:{' '}
-                <strong
-                  className="font-medium"
-                  style={{ color: activeLensMeta ? activeLensMeta.colorHex : '#F1F5F9' }}
-                >
-                  {activeLensMeta
-                    ? `${activeLensMeta.name} ${activeLensMeta.arrow} (${activeLensMeta.directionLabel})`
-                    : 'Unified 5D Field'}
-                </strong>
-              </span>
-              {recordingNotice && (
-                <span className="text-amber-300 whitespace-nowrap">{recordingNotice}</span>
-              )}
-            </div>
+            {isMorph3D ? (
+              <>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="font-medium text-slate-200 truncate">
+                    {MORPH_TARGETS[morphTarget].name}
+                  </span>
+                  <span className="text-slate-600">·</span>
+                  <span className="font-mono tabular-nums text-[11px] text-slate-400 whitespace-nowrap">
+                    {meshStats.triangleCount.toLocaleString()} tris · {meshStats.uniqueColorBuckets} GP pigments
+                  </span>
+                  {(statusNotice || recordingNotice) && (
+                    <span className="text-amber-300 truncate">{statusNotice || recordingNotice}</span>
+                  )}
+                </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowMarkers((v) => !v)}
-                className={`px-2.5 py-1 rounded text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
-                  showMarkers
-                    ? 'bg-slate-800 text-slate-100'
-                    : 'text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                Markers
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowLinks((v) => !v)}
-                className={`px-2.5 py-1 rounded text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
-                  showLinks
-                    ? 'bg-slate-800 text-slate-100'
-                    : 'text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                Links
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowGrid((v) => !v)}
-                className={`px-2 py-1 rounded text-[11px] flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
-                  showGrid
-                    ? 'bg-slate-800 text-slate-100'
-                    : 'text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                <Grid3X3 className="w-3 h-3" />
-                <span>Grid</span>
-              </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowSkeleton((s) => !s)}
+                    className={`px-2.5 py-1 rounded text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
+                      showSkeleton
+                        ? 'bg-slate-800 text-slate-100'
+                        : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    Skeleton & Bonds
+                  </button>
+                  <span className="hidden sm:inline-block h-3.5 w-px bg-slate-800" aria-hidden="true" />
+                  <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-slate-400 whitespace-nowrap">
+                    Tick {String(morphUiState.tick).padStart(4, '0')} · {morphUiState.nodes.length} nodes
+                  </span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="text-slate-400 whitespace-nowrap">
+                    Lens:{' '}
+                    <strong
+                      className="font-medium"
+                      style={{ color: activeLensMeta ? activeLensMeta.colorHex : '#F1F5F9' }}
+                    >
+                      {activeLensMeta
+                        ? `${activeLensMeta.name} ${activeLensMeta.arrow} (${activeLensMeta.directionLabel})`
+                        : 'Unified 5D Field'}
+                    </strong>
+                  </span>
+                  {recordingNotice && (
+                    <span className="text-amber-300 whitespace-nowrap">{recordingNotice}</span>
+                  )}
+                </div>
 
-              <span className="hidden sm:inline-block h-3.5 w-px bg-slate-800 mx-1" aria-hidden="true" />
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowMarkers((v) => !v)}
+                    className={`px-2.5 py-1 rounded text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
+                      showMarkers
+                        ? 'bg-slate-800 text-slate-100'
+                        : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    Markers
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowLinks((v) => !v)}
+                    className={`px-2.5 py-1 rounded text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
+                      showLinks
+                        ? 'bg-slate-800 text-slate-100'
+                        : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    Links
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowGrid((v) => !v)}
+                    className={`px-2 py-1 rounded text-[11px] flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+                      showGrid
+                        ? 'bg-slate-800 text-slate-100'
+                        : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    <Grid3X3 className="w-3 h-3" />
+                    <span>Grid</span>
+                  </button>
 
-              <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-slate-400 whitespace-nowrap">
-                Frame {String(snapshot.tick).padStart(5, '0')} · {snapshot.unitCount} units
-              </span>
-            </div>
-          </div>
+                  <span className="hidden sm:inline-block h-3.5 w-px bg-slate-800 mx-1" aria-hidden="true" />
 
-          {/* Interactive Real-Time Spacetime Video Canvas */}
-          <div
-            ref={stageContainerRef}
-            className="relative flex-1 min-h-[380px] lg:min-h-0 bg-[#07090E] overflow-hidden select-none"
-          >
-            <canvas
-              ref={canvasRef}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerLeave={handlePointerLeave}
-              className="block w-full h-full cursor-crosshair touch-none"
-            />
-
-            {/* Minimal Floating Corner Coordinate Readout */}
-            {cursorCoord && (
-              <div className="pointer-events-none absolute bottom-3 left-3 bg-[#07090E]/80 border border-slate-800/80 px-2.5 py-1 rounded font-mono tabular-nums text-[11px] text-slate-300">
-                S({String(Math.floor(cursorCoord.x * 16)).padStart(2, '0')},
-                {String(Math.floor(cursorCoord.y * 16)).padStart(2, '0')}) ·{' '}
-                {cursorCoord.x.toFixed(3)}, {cursorCoord.y.toFixed(3)}
-              </div>
-            )}
-
-            {/* Quiet Dimension Key Overlay in bottom-right */}
-            {videoMode !== 'pure-video' && (
-              <div className="pointer-events-none absolute bottom-3 right-3 hidden sm:flex items-center gap-3 bg-[#07090E]/80 border border-slate-800/80 px-3 py-1.5 rounded text-[11px] text-slate-300">
-                <span className="text-sky-400">D1↑ 1 Title</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="text-emerald-400">D2↔ 2 Titles</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="text-amber-400">D3↓ Numbers</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="text-indigo-400">D4◇ Form</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="text-amber-100">D5◈ Emergent</span>
-              </div>
+                  <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-slate-400 whitespace-nowrap">
+                    Frame {String(snapshot.tick).padStart(5, '0')} · {snapshot.unitCount} units
+                  </span>
+                </div>
+              </>
             )}
           </div>
 
-          {/* Bottom 5D Harmonic Waveform & Dominant Hexagram Strip */}
-          <DimensionWaveform
-            history={snapshot.history}
-            dimensionEnergy={snapshot.dimensionEnergy}
-            globalEmergence={snapshot.globalEmergence}
-            dominantHexagram={snapshot.dominantHexagram}
-            emergentUnitCount={snapshot.emergentUnitCount}
-          />
+          {/* Primary Center Viewport */}
+          {isMorph3D ? (
+            <>
+              <div className="relative flex-1 min-h-[420px] lg:min-h-0 bg-[#0c0f17] overflow-hidden">
+                <MorphViewport3D
+                  engine={morphEngineRef.current}
+                  isPlaying={isPlaying}
+                  visualStyle={visualStyle}
+                  lod={morphLod}
+                  colorMode={morphColorMode}
+                  showSkeleton={showSkeleton}
+                  selectedNodeId={selectedMorphNodeId}
+                  revision={morphRevision}
+                  onSelectNode={handleSelectMorphNode}
+                  onMeshStats={setMeshStats}
+                  onTickSync={syncMorphState}
+                  onCanvasReady={(c) => {
+                    morphCanvasRef.current = c;
+                  }}
+                />
+              </div>
+
+              {/* Bottom Morphogenesis Telemetry & Acceptance Test Drawer */}
+              <div className="shrink-0 border-t border-slate-800/90 bg-[#090C13] px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] font-mono tabular-nums text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>
+                      Depth <strong className="text-slate-200">0→{morphUiState.metrics.maxDepthReached}</strong>
+                    </span>
+                    <span className="text-slate-700">·</span>
+                    <span>
+                      Bonds <strong className="text-sky-300">{morphUiState.metrics.activeBonds}</strong>
+                    </span>
+                    <span className="text-slate-700">·</span>
+                    <span>
+                      Geno→Pheno <strong className="text-slate-200">{morphUiState.metrics.genotypeMutations}</strong>
+                    </span>
+                    <span className="text-slate-700">·</span>
+                    <span>
+                      Pheno→Geno <strong className="text-amber-300">{morphUiState.metrics.phenotypeFeedbackEvents}</strong>
+                    </span>
+                    <span className="text-slate-700">·</span>
+                    <span>
+                      Repairs <strong className="text-emerald-300">{morphUiState.metrics.repairsCompleted}</strong>
+                    </span>
+                    <span className="text-slate-700">·</span>
+                    <span>
+                      Vol <strong className="text-slate-200">{meshStats.volumeEstimate.toFixed(2)} u³</strong>
+                    </span>
+                  </div>
+
+                  <span className="text-slate-500">
+                    Drag to orbit · Scroll to zoom · Click surface or joint to inspect
+                  </span>
+                </div>
+
+                {showTestDrawer && testReport && (
+                  <div className="mt-3 rounded border border-slate-800 bg-[#07090E] p-3">
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800/80">
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="font-display font-semibold text-slate-100">
+                          Executable Acceptance Verification
+                        </span>
+                        <span
+                          className={`font-mono text-[11px] ${
+                            testReport.allPassed ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {testReport.passedCount}/{testReport.totalCount} Passed · {testReport.durationMs}ms
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowTestDrawer(false)}
+                        className="text-slate-400 hover:text-slate-200 cursor-pointer"
+                        aria-label="Close test results"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="lab-scroll max-h-44 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-1.5 text-[11px]">
+                      {testReport.results.map((item) => (
+                        <div
+                          key={item.id}
+                          className="rounded border border-slate-800/80 bg-slate-950/70 px-2.5 py-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 font-medium text-slate-200 truncate">
+                              {item.passed ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              ) : (
+                                <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                              )}
+                              <span className="truncate">
+                                {item.id}: {item.name}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                              {item.durationMs}ms
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[10px] text-slate-400 leading-snug">{item.detail}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Preserved 2D Interactive Real-Time Spacetime Video Canvas */}
+              <div
+                ref={stageContainerRef}
+                className="relative flex-1 min-h-[380px] lg:min-h-0 bg-[#07090E] overflow-hidden select-none"
+              >
+                <canvas
+                  ref={canvasRef}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerLeave={handlePointerLeave}
+                  className="block w-full h-full cursor-crosshair touch-none"
+                />
+
+                {cursorCoord && (
+                  <div className="pointer-events-none absolute bottom-3 left-3 bg-[#07090E]/80 border border-slate-800/80 px-2.5 py-1 rounded font-mono tabular-nums text-[11px] text-slate-300">
+                    S({String(Math.floor(cursorCoord.x * 16)).padStart(2, '0')},
+                    {String(Math.floor(cursorCoord.y * 16)).padStart(2, '0')}) ·{' '}
+                    {cursorCoord.x.toFixed(3)}, {cursorCoord.y.toFixed(3)}
+                  </div>
+                )}
+
+                {videoMode !== 'pure-video' && (
+                  <div className="pointer-events-none absolute bottom-3 right-3 hidden sm:flex items-center gap-3 bg-[#07090E]/80 border border-slate-800/80 px-3 py-1.5 rounded text-[11px] text-slate-300">
+                    <span className="text-sky-400">D1↑ 1 Title</span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="text-emerald-400">D2↔ 2 Titles</span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="text-amber-400">D3↓ Numbers</span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="text-indigo-400">D4◇ Form</span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="text-amber-100">D5◈ Emergent</span>
+                  </div>
+                )}
+              </div>
+
+              <DimensionWaveform
+                history={snapshot.history}
+                dimensionEnergy={snapshot.dimensionEnergy}
+                globalEmergence={snapshot.globalEmergence}
+                dominantHexagram={snapshot.dominantHexagram}
+                emergentUnitCount={snapshot.emergentUnitCount}
+              />
+            </>
+          )}
         </main>
 
-        {/* Right Dual-Pair Genotype / Phenotype & I Ching Inspector */}
-        <UnitInspector
-          unit={snapshot.selectedUnit}
-          sampleUnits={snapshot.sampleUnits}
-          onFlipLine={handleFlipLine}
-          onSelectUnit={handleSelectUnit}
-        />
+        {/* Right Dual-Pair Genotype / Phenotype Inspector */}
+        {isMorph3D ? (
+          <aside className="w-full lg:w-[348px] shrink-0 border-t lg:border-t-0 lg:border-l border-slate-800/90 bg-[#0B0F17] overflow-y-auto lab-scroll">
+            <MorphInspector
+              selectedNode={morphUiState.selectedNode}
+              allNodes={morphUiState.nodes}
+              provenance={morphUiState.provenance}
+              onSelectNode={handleSelectMorphNode}
+              onFlipLine={handleMorphFlipLine}
+              onMutateColor={handleMorphMutateColor}
+              onDamageNode={handleMorphDamage}
+            />
+          </aside>
+        ) : (
+          <UnitInspector
+            unit={snapshot.selectedUnit}
+            sampleUnits={snapshot.sampleUnits}
+            onFlipLine={handleFlipLine}
+            onSelectUnit={handleSelectUnit}
+          />
+        )}
       </div>
     </div>
   );

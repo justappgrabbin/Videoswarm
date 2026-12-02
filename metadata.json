@@ -1,0 +1,6 @@
+{
+  "name": "HexaSwarm — Spacetime I Ching Video Engine",
+  "description": "Real-time interactive video synthesizer powered by a pure JavaScript 5-dimensional I Ching swarm with dual genotype-phenotype units and state space addressing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

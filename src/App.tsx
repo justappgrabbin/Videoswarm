@@ -1283,7 +1283,7 @@ export default function App() {
                   <span>
                     {testReport
                       ? `Acceptance Tests: ${testReport.passedCount}/${testReport.totalCount} Passed`
-                      : 'Run Acceptance Test Suite (25 Tests)'}
+                      : 'Run Acceptance Test Suite (32 Tests)'}
                   </span>
                 </button>
               </div>

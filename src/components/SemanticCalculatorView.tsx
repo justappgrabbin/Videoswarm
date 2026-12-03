@@ -5,6 +5,7 @@ import {
   BookOpen,
   Calendar,
   GitBranch,
+  Layers,
   Play,
   RotateCcw,
   Volume2,
@@ -45,8 +46,16 @@ import {
   UNRESOLVED_RESEARCH_REGISTER,
   WORKSPACE_AUDIT_NOTE,
 } from '../engine/researchRegister.js';
+import {
+  AutoLingLearner,
+  CommunityRuleDrift,
+  DiseminerMemory,
+  KLEIN_EIGHT_HOUSES,
+  transformEntireHouse,
+} from '../engine/kleinPrimitives.js';
+import { MessySimulationEngine } from '../engine/messyEngine.js';
 
-type CalcTab = 'register' | 'maya' | 'chains' | 'benchmarks' | 'multimodal';
+type CalcTab = 'register' | 'maya' | 'chains' | 'benchmarks' | 'multimodal' | 'klein-messy';
 
 interface SemanticCalculatorViewProps {
   activeMorphNode: any | null;
@@ -122,6 +131,55 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
     })
   );
 
+  // Klein & MESSY interactive engines (pure JS, zero neural networks)
+  const [compMode, setCompMode] = useState<'reproduction' | 'paraphrasing' | 'transformation' | 'novel-composition'>('transformation');
+  const [sourceHouseId, setSourceHouseId] = useState<string>('creative');
+  const [targetHouseId, setTargetHouseId] = useState<string>('abysmal');
+
+  const messyRef = useRef<any>(null);
+  const initMessyEngine = () => {
+    const m = new MessySimulationEngine();
+    m.registerAgent({
+      id: 'AGENT-A',
+      bits: calcRef.current!.resolveState({ activeLevel: 0 }).activeBits,
+      dimensionId: 'D1',
+      initialTriples: [{ subject: 'AGENT-A', predicate: 'EXPERIENCES', object: 'strain' }] as any,
+    });
+    m.registerAgent({
+      id: 'AGENT-B',
+      bits: 0b010010,
+      dimensionId: 'D2',
+      initialTriples: [],
+    });
+    return m;
+  };
+  if (!messyRef.current) {
+    messyRef.current = initMessyEngine();
+  }
+  const [messyLog, setMessyLog] = useState<string>('Ready: Agent-A holds local triple (AGENT-A, EXPERIENCES, strain). Agent-B does not.');
+  const [messyTickRev, setMessyTickRev] = useState<number>(0);
+
+  const autolingRef = useRef<any>(null);
+  const diseminerRef = useRef<any>(null);
+  if (!autolingRef.current) {
+    const al = new AutoLingLearner();
+    al.induceRuleFromExamples('stabilize_bond', 'water stabilizes north shell', 'fire stabilizes north shell');
+    autolingRef.current = al;
+  }
+  if (!diseminerRef.current) {
+    const dm = new DiseminerMemory(2);
+    dm.ingest('water stabilizes north shell and fire stabilizes north shell');
+    dm.ingest('thunder moves east axis and wind moves east axis');
+    diseminerRef.current = dm;
+  }
+  const [autolingStatus, setAutolingStatus] = useState<string>('Induced tentative rule AL-1 ($X1 stabilizes north shell) from 2 aligned examples.');
+
+  const driftRef = useRef<any>(null);
+  if (!driftRef.current) {
+    driftRef.current = new CommunityRuleDrift({ seed: 1966 });
+  }
+  const [driftRev, setDriftRev] = useState<number>(0);
+
   const state = useMemo(
     () => calcRef.current!.resolveState({ activeLevel }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -148,6 +206,20 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
         tzolkinT: Number(calcRef.current!.elapsedDays % 260n),
       }),
     [state.activeBits, toneParam, colorChannel, rev]
+  );
+
+  const compositionalResult = useMemo(
+    () =>
+      messyRef.current!.executeCompositionalMode({
+        mode: compMode,
+        sourceBits: state.activeBits,
+      }),
+    [compMode, state.activeBits, messyTickRev]
+  );
+
+  const houseMatrixResult = useMemo(
+    () => transformEntireHouse(sourceHouseId, targetHouseId),
+    [sourceHouseId, targetHouseId]
   );
 
   const handleFlipRegisterBit = (bitIndex: number) => {
@@ -315,12 +387,87 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
   const venus = resolveVenusStation(calcRef.current!.elapsedDays);
   const eclipse = resolveEclipseWindow(calcRef.current!.elapsedDays);
 
+  const handleMessyMetaCompile = () => {
+    const m = messyRef.current!;
+    const already = m.compiledRules.find((r: any) => r.id === 'META-STABILIZE');
+    if (already) {
+      setMessyLog('META-STABILIZE is already compiled into live executable predicates.');
+      return;
+    }
+    m.metaCompileRuleFromTriples({
+      id: 'META-STABILIZE',
+      name: 'Strain -> ATO 111011 Stabilization',
+      whenTriples: [{ predicate: 'EXPERIENCES', object: 'strain' }],
+      atoMask: '111011',
+      assertTriples: [{ predicate: 'STATUS', object: 'stabilized' }],
+      endTriples: [{ predicate: 'EXPERIENCES', object: 'strain' }],
+    });
+    setMessyLog('Meta-compiled META-STABILIZE from semantic triples into executable when→apply rules at runtime.');
+    setMessyTickRev((v) => v + 1);
+  };
+
+  const handleMessyCommunicate = () => {
+    const m = messyRef.current!;
+    m.communicateTriple('AGENT-A', 'AGENT-B', {
+      subject: 'AGENT-B',
+      predicate: 'EXPERIENCES',
+      object: 'strain',
+    });
+    setMessyLog('Communicated (AGENT-B, EXPERIENCES, strain) into Agent-B private sub-universe.');
+    setMessyTickRev((v) => v + 1);
+  };
+
+  const handleMessyStep = () => {
+    const m = messyRef.current!;
+    const res = m.stepTick();
+    if (res.firedCount === 0) {
+      setMessyLog(`Tick ${res.tick}: 0 rules fired (compile META-STABILIZE or communicate a matching triple first).`);
+    } else {
+      const desc = res.fired
+        .map((e: any) => `${e.agentId}: ${e.beforeBits}→${e.afterBits} (ATO ${e.atoUsed}, ${e.realizedColor})`)
+        .join(' | ');
+      setMessyLog(`Tick ${res.tick}: Fired ${res.firedCount} rule(s) → ${desc}`);
+    }
+    setMessyTickRev((v) => v + 1);
+  };
+
+  const handleMessyReset = () => {
+    messyRef.current = initMessyEngine();
+    setMessyLog('Reset MESSY universe: Agent-A has strain; Agent-B sub-universe isolated.');
+    setMessyTickRev((v) => v + 1);
+  };
+
+  const handleAutolingFeedback = (verdict: 'YES' | 'NO') => {
+    const al = autolingRef.current!;
+    const activeRules = [...al.rules.values()];
+    if (activeRules.length === 0) {
+      const induced = al.induceRuleFromExamples('stabilize_bond', 'water stabilizes north shell', 'fire stabilizes north shell');
+      setAutolingStatus(`Re-induced ${induced.rule.id}: "${induced.rule.template}" (tentative).`);
+      setMessyTickRev((v) => v + 1);
+      return;
+    }
+    const targetRule = activeRules[0];
+    const fb = al.applyInformantFeedback(targetRule.id, verdict, 'stone stabilizes north shell');
+    if (fb.action === 'CONFIRMED') {
+      setAutolingStatus(`Informant YES → Confirmed ${targetRule.id} (confidence ${fb.rule.confidence}).`);
+    } else {
+      setAutolingStatus(`Informant NO → Recycled & retracted ${fb.retractedRuleId} (recycles: ${fb.recycleCount}).`);
+    }
+    setMessyTickRev((v) => v + 1);
+  };
+
+  const handleStepDrift = () => {
+    const snap = driftRef.current!.stepGeneration();
+    setDriftRev(snap.generation);
+  };
+
   const TABS: { id: CalcTab; label: string; icon: React.ReactNode }[] = [
     { id: 'register', label: 'Register & 64⁶ Address', icon: <Binary className="w-3.5 h-3.5" /> },
     { id: 'maya', label: 'Maya & Tzolk’in', icon: <Calendar className="w-3.5 h-3.5" /> },
     { id: 'chains', label: 'Chains, Promises & Reading', icon: <GitBranch className="w-3.5 h-3.5" /> },
     { id: 'benchmarks', label: 'Hold & Benchmarks', icon: <Activity className="w-3.5 h-3.5" /> },
     { id: 'multimodal', label: 'Tone/Color/Line & Register', icon: <BookOpen className="w-3.5 h-3.5" /> },
+    { id: 'klein-messy', label: 'Klein & MESSY', icon: <Layers className="w-3.5 h-3.5" /> },
   ];
 
   return (
@@ -1172,6 +1319,289 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                       <div className="mt-0.5 leading-snug">{src.operationalUse}</div>
                     </div>
                   ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 6: SHELDON KLEIN COMPOSABLE PRIMITIVES & MESSY SIMULATION */}
+          {tab === 'klein-messy' && (
+            <div className="space-y-4">
+              {/* Row 1: 4-Way Compositional Distinction + Eight-House I Ching ATO Algebra */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* 4-Way Compositional Engine */}
+                <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                    <div>
+                      <h2 className="font-display text-sm font-semibold text-slate-100">
+                        4-Way Compositional Modes (Active Register {state.activeBits.toString(2).padStart(6, '0')})
+                      </h2>
+                      <p className="text-[11px] text-slate-400">
+                        Strictly separates Reproduction, Paraphrasing, Transformation, and Novel Composition.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => playToneProjection(compositionalResult.modalities.tone, 0.7)}
+                      className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                    >
+                      <Volume2 className="w-3 h-3" />
+                      <span>Play Tone</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+                    {(
+                      [
+                        { id: 'reproduction', label: 'Reproduction' },
+                        { id: 'paraphrasing', label: 'Paraphrasing' },
+                        { id: 'transformation', label: 'Transformation' },
+                        { id: 'novel-composition', label: 'Novel Comp.' },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setCompMode(m.id)}
+                        className={`px-2 py-1.5 rounded border text-center cursor-pointer transition-colors ${
+                          compMode === m.id
+                            ? 'border-amber-500/70 bg-slate-800 text-amber-300 font-medium'
+                            : 'border-slate-800 bg-[#07090E] text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="rounded border border-slate-800 bg-[#07090E] p-3 font-mono text-[11px] tabular-nums space-y-1.5">
+                    <div className="text-sky-300 font-sans text-xs font-medium">{compositionalResult.label}</div>
+                    <div className="flex justify-between text-slate-400">
+                      <span>Source → Result Register</span>
+                      <span className="text-slate-100">
+                        {compositionalResult.sourceBits.toString(2).padStart(6, '0')} ({compositionalResult.sourceBits}) →{' '}
+                        {compositionalResult.resultBits.toString(2).padStart(6, '0')} ({compositionalResult.resultBits})
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-400">
+                      <span>ATO Mask (1=preserve, 0=invert)</span>
+                      <span className="text-amber-300">{compositionalResult.atoBits} · Δlines={compositionalResult.lineChanges}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-slate-400">
+                      <span>Realized Color & Tone</span>
+                      <span className="flex items-center gap-2 text-slate-100">
+                        <span
+                          className="inline-block w-3.5 h-3.5 rounded-sm border border-slate-600"
+                          style={{ backgroundColor: compositionalResult.modalities.color.realizedCondition.hex }}
+                        />
+                        {compositionalResult.modalities.color.realizedCondition.hex} · {compositionalResult.modalities.tone.frequencyHz} Hz
+                      </span>
+                    </div>
+                    {compositionalResult.surfaceDelta && (
+                      <div className="text-emerald-400 text-[10px] pt-1 border-t border-slate-800/80">
+                        Dependency Path Preserved: {String(compositionalResult.dependencyPreserved)} · Style Shift:{' '}
+                        {compositionalResult.surfaceDelta.colorBefore} → {compositionalResult.surfaceDelta.colorAfter}
+                      </div>
+                    )}
+                    {compositionalResult.parentATOs && (
+                      <div className="text-emerald-400 text-[10px] pt-1 border-t border-slate-800/80">
+                        Parent ATOs: {compositionalResult.parentATOs[0]} ≡ {compositionalResult.parentATOs[1]} = {compositionalResult.atoBits} · Novel:{' '}
+                        {String(compositionalResult.novelToSingleSources)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Klein 1983 Eight-House I Ching ATO Algebra */}
+                <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                    <div>
+                      <h2 className="font-display text-sm font-semibold text-slate-100">
+                        Klein (1983) Eight-House I Ching ATO Matrix
+                      </h2>
+                      <p className="text-[11px] text-slate-400">
+                        One strong-equivalence operator α maps all 8 rows of Source House to Target House.
+                      </p>
+                    </div>
+                    <span className="font-mono text-xs text-emerald-400">
+                      α = {houseMatrixResult.operatorBits} ({houseMatrixResult.allValid ? '8/8 Exact' : 'Mismatch'})
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <select
+                      value={sourceHouseId}
+                      onChange={(e) => setSourceHouseId(e.target.value)}
+                      className="rounded border border-slate-800 bg-[#07090E] px-2.5 py-1.5 text-slate-200"
+                    >
+                      {KLEIN_EIGHT_HOUSES.map((h: any) => (
+                        <option key={h.id} value={h.id}>
+                          From {h.name} ({h.base})
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={targetHouseId}
+                      onChange={(e) => setTargetHouseId(e.target.value)}
+                      className="rounded border border-slate-800 bg-[#07090E] px-2.5 py-1.5 text-slate-200"
+                    >
+                      {KLEIN_EIGHT_HOUSES.map((h: any) => (
+                        <option key={h.id} value={h.id}>
+                          To {h.name} ({h.base})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono text-[10px] tabular-nums">
+                    {houseMatrixResult.products.map((row: any) => (
+                      <div key={row.row} className="rounded border border-slate-800/80 bg-[#07090E] p-1.5">
+                        <div className="text-slate-500">Row {row.row}</div>
+                        <div className="text-slate-300">{row.sourceBits}</div>
+                        <div className="text-emerald-400">→ {row.resultBits}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 2: MESSY Runtime Meta-Compiler & Private Sub-Universes + AUTOLING + Diachronic Drift */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* MESSY TR #272 Private Sub-Universes & Runtime Meta-Compiler */}
+                <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                    <div>
+                      <h3 className="font-display text-sm font-semibold text-slate-100">
+                        MESSY (TR #272) Runtime Meta-Compiler & Private Sub-Universes
+                      </h3>
+                      <p className="text-[11px] text-slate-400">
+                        Triples compile into live executable rules; agents act strictly on their private sub-universe.
+                      </p>
+                    </div>
+                    <span className="font-mono text-[11px] text-amber-300 tabular-nums">
+                      Tick {messyRef.current!.tick} · Rules {messyRef.current!.compiledRules.length}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={handleMessyMetaCompile}
+                      className="px-2.5 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-medium cursor-pointer"
+                    >
+                      1. Meta-Compile Rule
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleMessyStep}
+                      className="px-2.5 py-1.5 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100 cursor-pointer"
+                    >
+                      2. Step MESSY Tick
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleMessyCommunicate}
+                      className="px-2.5 py-1.5 rounded border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 cursor-pointer"
+                    >
+                      3. Communicate A→B
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleMessyReset}
+                      className="px-2 py-1.5 rounded border border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  </div>
+
+                  <div className="rounded border border-slate-800 bg-[#07090E] p-2.5 font-mono text-[10px] text-emerald-300">
+                    {messyLog}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 font-mono text-[10px] tabular-nums">
+                    {['AGENT-A', 'AGENT-B'].map((aid) => {
+                      const ag = messyRef.current!.agents.get(aid);
+                      const sum = ag.subUniverse.summarize();
+                      const activeTriples = ag.subUniverse.queryActive();
+                      return (
+                        <div key={aid} className="rounded border border-slate-800/80 bg-[#07090E] p-2.5 space-y-1">
+                          <div className="flex justify-between text-slate-200 font-semibold">
+                            <span>{aid}</span>
+                            <span className="text-amber-300">{ag.bits.toString(2).padStart(6, '0')}</span>
+                          </div>
+                          <div className="text-slate-400">
+                            Active (Occupied): {sum.activeCount} · Ended (Completed): {sum.completedCount}
+                          </div>
+                          <div className="text-slate-500 truncate">
+                            {activeTriples.map((t: any) => `${t.predicate}:${t.object}`).join(' · ')}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Klein 1968 AUTOLING + Diseminer & Klein 1966 Diachronic Drift */}
+                <div className="lg:col-span-6 space-y-4">
+                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                      <h3 className="font-display text-xs font-semibold text-slate-100">
+                        Klein (1968) AUTOLING Informant Loop & Diseminer
+                      </h3>
+                      <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                        Recycles: {autolingRef.current!.recycleCount} · Active Rules: {autolingRef.current!.rules.size}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-200 bg-[#07090E] rounded border border-slate-800 p-2">
+                      {autolingStatus}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => handleAutolingFeedback('YES')}
+                        className="px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 cursor-pointer"
+                      >
+                        Informant YES (Confirm)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAutolingFeedback('NO')}
+                        className="px-2.5 py-1 rounded border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 cursor-pointer"
+                      >
+                        Informant NO (Recycle)
+                      </button>
+                      <span className="ml-auto font-mono text-[10px] text-slate-400">
+                        Diseminer cos(water, fire) = {diseminerRef.current!.similarity('water', 'fire')}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                      <h3 className="font-display text-xs font-semibold text-slate-100">
+                        Klein (1966) Multi-Agent Diachronic Rule Drift
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={handleStepDrift}
+                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-medium cursor-pointer"
+                      >
+                        Step Generation (G{driftRev})
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 font-mono text-[10px] tabular-nums">
+                      {Object.entries(driftRef.current!.history[driftRef.current!.history.length - 1].avgWeights).map(
+                        ([ruleKey, weight]: [string, any]) => (
+                          <div key={ruleKey} className="rounded border border-slate-800/80 bg-[#07090E] p-2">
+                            <div className="text-slate-400 truncate">{ruleKey}</div>
+                            <div className="text-amber-300 text-xs font-semibold mt-0.5">
+                              {(Number(weight) * 100).toFixed(1)}%
+                            </div>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

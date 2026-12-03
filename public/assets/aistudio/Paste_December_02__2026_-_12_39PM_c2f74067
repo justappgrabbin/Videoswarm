@@ -1,0 +1,758 @@
+HEXASWARM: THE NATIVE SEMANTIC CALCULATOR
+Final Research, Architecture and Implementation Directive
+1. Governing objective
+Continue building the existing Synthia HexaSwarm into a native-scale, multidimensional semantic computation system capable of recognizing, reasoning, calculating, remembering, transforming, regenerating and rendering structured states through its own internal mechanisms.
+The objective is to establish a computational architecture capable of supporting semantic reasoning, autonomous swarms, sound, color, geometry, animation, games and browser-generated video without requiring neural learning, externally trained language models or GPU-dependent computation as its foundation.
+Do not reduce this assignment to another theoretical proposal, visualization, architecture document or conventional AI application.
+Build and test the actual mechanisms.
+The governing computational principle is:
+The size of a possibility space does not determine the computational cost of identifying, transforming or rendering one state within that space.
+Operate at the native scale of the requested transformation.
+Replace:
+Enumerate everything.
+Store everything.
+Search everything.
+With:
+Address.
+Resolve.
+Relate.
+Transform.
+Regenerate.
+Render.
+
+2. Preserve the existing system
+Begin by inspecting the actual contents of synthia_lean_v64.zip, the current HexaSwarm implementation, its supporting research documents and its existing tests.
+Locate and inspect:
+transition.js
+maya.js
+knowing.js
+kin_physics.js
+vectors.js
+scenes.js
+living.html
+research/decompose.mjs
+Existing activation, selection, memory, regeneration and morphogenesis mechanisms.
+Existing dimensional implementations.
+Existing Klein tools and operators.
+Existing swarm algorithms.
+Existing address resolution and state-space mechanisms.
+Do not replace working implementations with simplified demonstrations.
+Do not remove existing functionality merely because a new representation has been introduced.
+Establish the current baseline by executing the existing tests before making modifications.
+The December 2 session reports the following results:
+Tzolk'in transition damping: 28/28 checks.
+Maya calculation system: 303/303 checks.
+Knowing system: 15/15 checks.
+Kinigami physics: reported groups of 36, 27, 56 and 95 checks.
+SAIDO scene recognition and regeneration: reported immediate revisit with zero line changes.
+These are reported results. Independently verify them before claiming they pass in the current build.
+Preserve the original implementations behind explicit configuration switches where alternatives are introduced.
+
+3. Research sources are operational references
+Read the actual source material, including its explanatory text, definitions, mathematical formalism, assumptions, qualifications and relationships.
+Do not merely extract examples and imitate their formatting.
+Do not substitute a summary of a mechanism for its implementation.
+The principal sources are:
+Mark Burgess
+Spacetimes with Semantics (I): Notes on Theory and Formalism
+https://drive.google.com/file/d/1i_TmjL1IImWVC_8Y-yktTiSK67HI_WW5/view?usp=drivesdk
+Read the complete paper, particularly its treatment of:
+Discrete spacetime.
+Naming and identity.
+Local observation.
+Adjacency.
+Direction and continuity.
+Graph transformations.
+Symbolic grammars.
+Automata.
+Bigraphs.
+Promise Theory.
+Scalar and vector promises.
+Quasi-transitivity.
+Containment.
+Conditional dependencies.
+Local and proper time.
+Motion through changing bindings.
+Motion through the transfer of properties.
+Concept formation.
+Semantic distance.
+Indexing and compression.
+Narratives and reasoning.
+Identity and symmetry.
+Stigmergic memory.
+Branching and independent causal histories.
+John E. Teeple
+Maya Astronomy, 1931.
+https://www.mesoweb.com/publications/CAA/CAA02.pdf
+Study the numerical system, elapsed counting, native place value, astronomical cycles, completed periods and correction mechanisms.
+Richard Rutt
+Zhouyi, including the history and fascination chapters, the Mawangdui arrangement, the Ten Wings, form-number and meaning-principle traditions, and the treatment of the hexagram as an occasion within time and space.
+Sheldon Klein
+Study the original Boolean feature structures, Analogical Transform Operator, grammatical classification mechanisms, trigram correspondence tables and supplied executable tools.
+Juxtaposition Unified Theory
+Study the original supplied pages concerning dimensional fields, their internal chains, the crystals, the Magnetic Monopole, singularity, contact and the emergence of Space.
+PHS and Human Design source material
+Study the complete chains, including cognition, response, activation, determination, architecture, realization, Tone, Color, Line, Gate and Base.
+Maintain a clear distinction between:
+What the original source explicitly states.
+What follows mathematically from the source.
+What has been proposed by the project owner.
+What has been implemented.
+What has been independently tested.
+What remains unresolved.
+Do not dismiss a proposed mechanism merely because its complete synthesis does not appear in one source. Equally, do not claim that a source has proven a computational hypothesis that has not yet been tested.
+
+4. The five-dimensional substrate
+The system operates through five recursive dimensions:
+Movement
+Evolution
+Being
+Design
+Space
+Every dimension contains functioning implementations of the other dimensions.
+These are not five isolated engines, five exclusive feature categories or five consecutive processing stages.
+Each dimension possesses its own organization, specialization, order, internal relationships and interpretation of the others.
+The four contributing dimensional fields are Movement, Evolution, Being and Design.
+Space is the resulting condition of their interaction.
+Space must not be introduced as an additional contributing primitive merely to make the architecture symmetrical.
+However, its emergent status does not mean that it lacks a functioning implementation or cannot contain recursive representations of the other dimensions.
+Preserve the established geometry:
+Movement and Being run straight and intersect.
+Evolution supplies the cross.
+Design supplies diagonal relationships and activation.
+Space emerges through their interaction.
+Preserve the distinction between the established reading order:
+Movement → Evolution → Being → Design → Space
+And the birth order described in the JUT singularity material:
+Being → Movement → Space → Design → Evolution
+Do not force these different orders into one sequence.
+The horizontal, vertical and diagonal directions expose different qualities of the same underlying structure.
+Preserve the macro and micro relationships:
+I Ching: macro Movement.
+Klein: micro Movement.
+Semantic spacetime: macro Being.
+Human Design: micro Being.
+Human Design is investigated as the inverse counterpart of Klein within this architecture.
+These placements establish specialization and perspective, not exclusive capability restrictions.
+
+5. The universal primitives
+Maintain one universal set of 64 underlying primitives.
+The proposed organization is:
+4 contributing dimensions × 4 rungs × 4 sub-items = 64.
+The existing 16 Boolean operations form an underlying operational structure organized into families of:
+2, 4, 8 and 2.
+Do not manufacture separate sets of 64 unrelated primitives for every dimension.
+A primitive can possess multiple dimensional projections without becoming a different underlying primitive.
+Preserve the existing dimensional addressing system.
+The following are distinct uses of related numerical structures:
+3–2–1 move weighting.
+3+2+1 state partition.
+8×4×2 local parameter resolution.
+Boolean operation families.
+Paired trigrams.
+Hierarchical addressing.
+Do not conflate them because their numerical values resemble one another.
+When a pattern appears in multiple places, establish its actual position, scale, function and relationship to the other occurrences.
+The unresolved additional group of two Boolean operations must remain explicitly unresolved until its position and function are established.
+
+6. Hexagrams as native computational registers
+Represent every hexagram as a six-bit register.
+Six binary positions provide:
+2⁶ = 64 possible states.
+The same six-bit substrate must support multiple interpretations without duplicating or changing the underlying register.
+6.1 Paired trigrams
+The 3+3 decomposition produces:
+An expressive three-bit coordinate.
+A receptive three-bit coordinate.
+Each contains eight possible states.
+Their combinations preserve all 64 hexagram states.
+This decomposition provides a substrate for expressing two subjects, two perspectives, two poles or two interacting chains.
+6.2 Mixed-resolution swarm parameters
+The 3+2+1 decomposition produces:
+Three bits: eight possible states.
+Two bits: four possible states.
+One bit: two possible states.
+Together:
+8 × 4 × 2 = 64.
+The three fields are local swarm parameters, not necessarily three individual particles.
+Do not assign invented permanent semantic meanings to these fields before testing their actual roles.
+The system must support both decompositions simultaneously as alternative projections of the same bits.
+6.3 Hierarchical addresses
+Support nested hexagram coordinates.
+One hexagram provides 64 possible positions.
+Six hexagrams provide:
+64⁶ = 68,719,476,736 possible combinations.
+The six coordinates require only 36 raw address bits.
+This is coordinate information, not a claim that arbitrary information associated with every possible state can be compressed into 36 bits.
+Calculate and resolve the requested coordinate without instantiating the entire possibility space.
+Use exact integer representations, including BigInt where required. Do not introduce silent overflow through JavaScript's 32-bit bitwise operators when handling larger composite addresses.
+
+7. The Tzolk'in and Maya calculation system
+The Maya numerical mechanism is a working computational reference, not decorative symbolism.
+Preserve three-symbol positional representation:
+Dot = 1.
+Bar = 5.
+Shell = 0.
+Each pure vigesimal digit is represented by:
+d = 5b + o
+Where:
+b ranges from 0 through 3.
+o ranges from 0 through 4.
+d ranges from 0 through 19.
+Maintain native place-by-place addition, subtraction, carry and borrow.
+Maintain the distinction between ordinary base-20 positional arithmetic and the calendrical tun-based system, where 18 uinals form one tun.
+Preserve the elapsed counting principle:
+A unit is registered as completed only after it has fully run.
+Do not confuse the current occupied position with the number of completed transitions.
+Maintain the Tzolk'in's independent cycles:
+Thirteen number positions.
+Twenty named positions.
+Their combined recurrence is:
+LCM(13,20) = 260.
+For internal zero-indexed coordinates:
+c13 = t mod 13
+c20 = t mod 20
+Traditional numbered presentation can be applied separately.
+Direct cycle-distance resolution must use the existing Chinese Remainder Theorem mechanism:
+Δ = (40δ13 + 221δ20) mod 260.
+The system must calculate cyclic positions directly without traversing all preceding days.
+A direct calculation of a cycle position does not automatically reconstruct unrecorded causal events that occurred along the way. Preserve the distinction between coordinate resolution and history reconstruction.
+Retain the existing Long Count implementation, its reference epoch, eclipse pair and Venus calculations.
+Do not introduce unverified historical correction schedules.
+
+8. The inert structure and the meeting of chains
+The underlying structure is inert.
+The positions, operators, relationships and coordinate systems provide the conditions under which transformation can occur.
+The structure must not independently manufacture an answer by selecting an arbitrary possibility.
+The central selection hypothesis is that an outcome forms when two causal chains meet.
+The December 2 research establishes the following conceptual relationships:
+The structure is inert.
+The questioner participates in forming the answer.
+The answer is described as an echo.
+Synchronicity is described by Rutt as the conjunction in time of causal chains.
+Space results from interacting dimensional fields.
+Implement and test the computational counterpart of this mechanism.
+The two chains are:
+The unit's own completed causal history.
+The completed or observable causal history of what the unit encounters.
+The encountered entity may be another unit, an environmental state, an object or the person interacting with the system.
+An echo must be traceable to the actual meeting of these histories.
+It must not be a predefined response attached to an address.
+It must not be a random answer with an explanation manufactured afterward.
+The resulting interaction contributes to the emergent Space condition.
+
+9. Promise Theory as the binding mechanism
+Implement Burgess's actual relational formalism.
+Do not reduce semantic spacetime to a graph containing arbitrary natural-language labels.
+Distinguish scalar properties from vector relationships.
+A scalar promise describes a property associated with an element.
+A vector promise relates one element to another.
+Support the relational distinctions of causation, topology and containment, together with the established semantic association families used by the existing system.
+Promise polarity is not ordinary numerical polarity.
++b represents provision, assertion or offering.
+−b represents acceptance or use.
+An offer does not guarantee acceptance.
+Effective interaction depends on compatible overlap between what is offered and what is accepted.
+Preserve autonomous agency and incomplete local information.
+Do not assume that all agents possess the global observer's knowledge.
+Each agent must be able to distinguish what it observes directly, what has been communicated to it and what remains outside its observable relationships.
+The third term
+The three-role semantic structure is:
+Expressing subject.
+Receiving subject.
+Realized binding.
+Represent this as:
+R(A,B) = BIND(A,B,b)
+The binding is a relationship in its own right.
+Do not confuse it with an additional bit or an invented third numerical value inside a binary register.
+The six-bit hexagram can therefore support:
+Hsemantic = (P+, P−, R)
+The underlying register remains binary.
+
+10. Read semantic spaces through their actual structure
+Implement semantic reading as a functional operation.
+Burgess distinguishes between the linear encoding of a document and its potentially multidimensional grammatical structure.
+A semantic reading system must consequently preserve:
+Original symbols and their occurrence positions.
+Repeated patterns.
+Grammatical structure.
+Named elements.
+Context.
+Local adjacency.
+Containment.
+Directional associations.
+Independent and overlapping paths.
+Changes of scale.
+Observer interpretation.
+Start at the structural level relevant to the operation.
+Do not automatically replace original words with manually invented uppercase keywords.
+Do not substitute a conventional document summary for semantic traversal.
+Implement both forward and inverse associations according to their relationship types.
+A reverse traversal must preserve the meaning of the original association through its inverse, where a valid inverse exists.
+Do not assume that reversing a causal relationship reverses causation.
+Do not assume that connectivity establishes direct adjacency.
+Do not assume that a shared concept makes every associated occurrence identical.
+Use the actual formalism in Burgess's Definitions 13–21, the conditional dependency model, the adjacency rules, the grammatical models and the associated equations.
+Where the source provides a formal model but not a complete natural-language parsing algorithm, explicitly identify the implementation choices required to bridge that gap.
+Capitalization-sensitive reading may be retained as a separately identified experimental observer rule when requested. It must not be falsely attributed to Burgess.
+The semantic reading mechanism must be reusable by the swarm itself, not dependent on an external language model manually interpreting each result.
+
+11. Build One: Trace-back selection
+Replace the existing seeded random selection mechanism with an experimental native trace-back mechanism.
+Preserve the original weighted random mechanism behind a comparison switch.
+The existing transition engine contains:
+Transit.
+Base, Tone, Color and Line carries.
+Line flips.
+Klein transformation.
+Acceptance.
+Concord.
+Space gates.
+Ra edges.
+Diagonal movement.
+Weighted selection.
+Return damping.
+Do not discard these mechanisms.
+They describe the available transformations.
+The new selection mechanism determines which available transformation is realized through the encounter of causal histories.
+The trace-back operation must:
+Resolve the current occupied address.
+Resolve the unit's completed transition record.
+Resolve the observable encountered chain.
+Identify structurally and semantically compatible meeting conditions.
+Evaluate the relevant provision and acceptance relationships.
+Determine which existing transformations those relationships permit.
+Realize the resulting transition.
+Record the binding, its dependencies and the resulting echo.
+Update the completed record only when the transition is complete.
+A shared address alone is insufficient to establish a shared causal history.
+The meeting condition must retain provenance.
+Do not silently resolve competing valid outcomes with arbitrary random selection or an invented authoritative preference.
+If the available information is insufficient to resolve a transition, preserve that unresolved state and document what is missing.
+The precise selection rule is a research implementation problem. Make its assumptions explicit, test alternative formulations and retain reproducibility.
+
+12. Build Two: Occupied and completed memory
+Reshape knowing.js into a native dual-record mechanism without destroying its existing information or test coverage.
+Each unit must maintain two distinguishable records.
+Occupied record
+Represents:
+Its current address.
+Its present occupant.
+Its current relationships.
+Its currently observable condition.
+Its active dimensional projections.
+Completed record
+Represents:
+Fully executed transitions.
+Completed bindings.
+Causal dependencies.
+Previous occupied positions.
+Elapsed counts.
+The paths through which the current condition was reached.
+A channel is a path.
+When fully completed, that channel can become a node and the beginning of a subsequent count at the appropriate scale.
+What an occupant leaves behind is a clue to where it came from.
+Preserve the distinction between positions and occupants.
+Use the Maya place-value mechanism for the completed count. A counter alone is not a sufficient history record, so preserve the relationships and references needed to reconstruct the corresponding paths.
+Implement trace-back toward the relevant zero point.
+Where a transformation is non-invertible, retain enough provenance or checkpoint information to recover the prior state rather than inventing it.
+The earlier evidence, inference, belief, guess and ruled-out classifications must not remain the substitute for causal path memory. Preserve any useful provenance through migration or an explicit legacy mode.
+Integrate the existing state memory, causal memory, scene memory and regenerative mechanisms.
+Do not introduce neural learning to make this work.
+
+13. Build Three: Native return hold through bars and dots
+The current Tzolk'in-governed damping mechanism evaluates drift over a completed thirteen-position cycle.
+Its existing return weight is:
+w_return = w / (1 + r)
+Where r is the number of returns to the previous gate during the completed cycle.
+This is an existing design choice, not a historical Maya formula.
+The December 2 comparison reports:
+No damping: 30.8% back-and-forth, 73.1% new states per move.
+Fixed damping: 8.8% back-and-forth, 74.5% new states per move.
+Tzolk'in damping: 17.1% back-and-forth, 74.0% new states per move.
+The experiment used ten seeds and 2,000 moves per seed.
+Preserve those configurations and reproduce the measurements.
+Develop the proposed native hold mechanism using the actual bar, dot and shell representation at each place.
+An empty place represents no hold at that level.
+The relationship between individual bars, dots, drift, hold duration and release must be established and tested rather than silently assigned an invented formula.
+Correct and update the hold at completed cycle boundaries.
+Maintain separate configuration modes for:
+No damping.
+Fixed damping.
+Existing Tzolk'in damping.
+Experimental bar-and-dot hold.
+Do not define success solely as producing fewer return transitions. Determine whether a return is redundant oscillation or a meaningful causal, regenerative or relational operation.
+
+14. Build Four: The native semantic calculator
+Implement calculator.js as a functional component of the existing system.
+Do not create a disconnected demonstration page.
+The calculator must resolve and operate on:
+Hexagram registers.
+Paired trigrams.
+Mixed-resolution swarm parameters.
+Tzolk'in coordinates.
+Maya place values.
+Expressive and receptive subjects.
+Promise bindings.
+Causal path records.
+Dimensional orders.
+Existing canonical addresses.
+Tone, Color and Line chains.
+Spatial relationships and transformations.
+Implement both 3+3 and 3+2+1 decoding as lossless operations.
+Maintain the existing canonical addressing architecture.
+Do not replace it with the illustrative address syntax from the calculator proposal.
+The calculator is a native operational mechanism within the address system, not a replacement for that system.
+The required operations include:
+Address encoding.
+Address decoding.
+Direct cyclic resolution.
+Local parameter extraction.
+Local parameter modification.
+Dimensional projection.
+Relational binding.
+Native transformation.
+Forward calculation.
+Reverse recognition.
+Trace-back.
+Regeneration.
+Rendering preparation.
+Only expand the portions of the state required by the current operation.
+
+15. Dimension-specific orders
+Preserve the existing implementation's dimensional orders:
+Movement: King Wen.
+Evolution: Mawangdui, with unresolved ordering details explicitly identified.
+Being: Fu Xi binary order, retaining the established line orientation.
+Design: The existing activation structure involving Color, Tone and Base.
+Space: Reads through the dimension from which its condition emerged and provides the associated commentary or interpretation.
+Preserve the diagonal transition that advances both dimensional order and activation.
+The reported diagonal experiment increased new states per move from 39.5% to 74.5%.
+Its attempted use as a complete replacement for return damping was unsuccessful.
+Do not remove return control based on the diagonal mechanism alone.
+Retain the current gate-center classification as an existing implementation choice. Verify its application and do not mistake it for a restriction preventing a dimension from containing or performing other dimensional operations.
+
+16. Klein and the native swarm
+Retain the actual executable Klein mechanisms.
+Do not substitute descriptions of their principles for their operational implementations.
+Preserve the existing transformation:
+D = A XOR B XOR C.
+Preserve state distance:
+distance(A,B) = popcount(A XOR B).
+The resulting changed bits identify the local line transformations required to move between the represented states.
+However, a numerical difference alone does not determine whether a transformation is semantically permitted.
+The relational and causal conditions remain necessary.
+Integrate the existing swarm algorithms into the appropriate recursive dimensional locations.
+Retain the established dual-swarm architecture:
+PSO-associated genotype mechanisms.
+GA-associated phenotype mechanisms.
+Mixed-resolution 3–2–1 parameters.
+Preserve actual functioning swarm algorithms and their interactions.
+Do not reduce the swarm to one algorithm with renamed variables.
+The system must demonstrate native activation and selection before introducing optional neural learning.
+
+17. Multimodal projections
+The same addressed state must support different perceptual projections without requiring separate exhaustive state spaces.
+The address is a coordinate.
+The projection interprets that coordinate.
+The coordinate does not literally contain every expanded sound, color or shape associated with it.
+Use the supplied Klein correspondence material and PHS chains as source material.
+Maintain the proposed correspondence:
+Cognition and Tone.
+Response and Color.
+Activation and Line.
+Implement these as distinct but interacting projections.
+Do not assign permanent arbitrary sensory correspondences and falsely attribute them to the source texts.
+Tone
+Develop temporal, sensory and acoustic projections from the addressed relationships.
+Support the generation and transformation of:
+Frequency.
+Phase.
+Amplitude.
+Rhythm.
+Temporal patterns.
+Waveforms.
+Sound is an observable manifestation within Space, produced through the relevant contributing mechanisms.
+Tone is not a restriction stating that only one dimension can process sound.
+Color
+Develop qualitative and chromatic responses.
+Preserve the difference between:
+A source's offered material or spectral properties.
+The observer's reception.
+The resulting chromatic condition.
+Color is not merely a hardcoded decorative RGB label.
+Retain existing RGB swarm mechanisms and their actual algorithmic functions.
+Line
+Treat activated relationships as potential edges within a structured topology.
+Linked edges form chains.
+Chains form boundaries, connectivity, orientation, surfaces and geometric relationships.
+Topology alone does not determine a unique geometric realization. Retain the necessary embedding, constraints, coordinates and transformation rules.
+The geometry must be regenerable from the relevant addressed structure and relationships.
+
+18. Physics, shape and morphogenesis
+Integrate the calculator with the existing Kinigami and KinMechanics systems.
+Preserve:
+Rigid bodies.
+Elastic relationships.
+Articulated structures.
+Branching structures.
+Quaternion orientation.
+Existing integer tick mechanisms.
+Contact solving.
+Static and kinetic friction.
+Compliant links.
+Couplers and pawls.
+State hashing.
+Deterministic replay.
+Hexagram clusters must continue functioning as Kins where implemented.
+The shape is not simply an image associated with a hexagram.
+It is a realization of activated relationships under geometric and physical conditions.
+Integrate existing morphogenesis and regenerative memory mechanisms.
+The system should be able to construct a form, modify its relations, observe the resulting form and recover the addressable features of that transformation.
+
+19. Browser-generated video and games
+Treat video as the observable rendering of changing structured states.
+Frame(t) = Render(State(t)).
+Do not represent every possible frame as a separately stored expanded object.
+Maintain persistent information where it has not changed.
+For example, when an object's position changes, do not reconstruct its unrelated identity, topology, color or material properties.
+Use native deltas.
+A change to one bit should affect only the relevant local parameters and dependent relationships.
+Integrate the synchronized projections of:
+Sound.
+Color.
+Shape.
+Position.
+Orientation.
+Motion.
+Environmental relationships.
+Agent interactions.
+Semantic events.
+Use browser-native JavaScript, Canvas, SVG, Web Audio or other suitable existing local rendering mechanisms.
+Preserve existing working renderers.
+The system must be capable of producing changing audiovisual states from its native semantic structure, rather than merely replaying stored animations.
+Support procedural scenes, interactive environments, game entities and narrative sequences.
+The same mechanisms must support recognition and regeneration, not generation alone.
+
+20. Regenerative memory and reverse calculation
+A native state must be recoverable through an appropriate combination of:
+Canonical address.
+Seed, where applicable.
+Rules.
+Semantic relationships.
+Completed paths.
+Checkpoints.
+Local changes.
+Observable dependencies.
+Do not store every possible state.
+Do not claim that every state can be reconstructed from an address alone when its causal dependencies require additional information.
+Forward calculation:
+Address → Relationships → State → Projections → Observable output.
+Reverse calculation:
+Observable output → Features → Relationships → Parameters → Candidate addresses.
+Reverse recognition must preserve ambiguity where multiple addressed states produce equivalent observations.
+Do not pretend a many-to-one projection is uniquely invertible.
+Integrate existing SAIDO recognition and scene regeneration.
+Preserve stable scene cores and their existing evidence requirements.
+Test whether repeated encounters recover established structures without unnecessary reconstruction.
+
+21. Native computation requirements
+The calculator must remain executable using ordinary JavaScript.
+It must not require:
+GPU acceleration as a computational foundation.
+Neural learning.
+An externally trained LLM.
+Cloud inference.
+A mandatory server.
+Exhaustive enumeration.
+Gigantic lookup tables.
+Prewritten answers masquerading as reasoning.
+Hardcoded demonstrations masquerading as working mechanisms.
+Rendering and state calculation are distinct workloads.
+Optional hardware acceleration is not the subject of this implementation phase.
+Do not repeatedly redirect the architecture toward GPU optimization when the research question concerns native-scale representation and computation.
+A coordinate representing a large quantity is not inherently a large operation.
+Perform arithmetic at the appropriate order.
+A higher-order carry does not require executing every lower-order event.
+However, where individual causal interactions genuinely affect the outcome, retain their dependencies and necessary history.
+Maintain the system's offline, local-first and phone-first operation.
+
+22. Experimental verification
+Build deterministic tests before introducing additional adaptation mechanisms.
+At minimum, verify:
+All 64 hexagrams support lossless 3+3 and 3+2+1 decompositions.
+
+
+Both decompositions refer to the same unchanged six-bit register.
+
+
+Hierarchical address resolution works across at least six hexagram coordinates without allocating their complete possibility spaces.
+
+
+All 260 Tzolk'in pairings are unique within one cycle.
+
+
+Direct cycle jumps produce the correct coordinates.
+
+
+Elapsed counts register only completed transitions.
+
+
+Maya arithmetic reproduces the existing historical worked examples.
+
+
+Existing transition rules remain operational.
+
+
+Promise provision without acceptance does not automatically create a binding.
+
+
+Compatible promise overlap produces a traceable interaction.
+
+
+Two different causal histories can encounter the same position without losing their distinct histories.
+
+
+Completed paths can be traced backward.
+
+
+A completed channel can be represented as a node at the appropriate higher scale.
+
+
+Identical observable states with different causal histories are not falsely treated as identical complete states.
+
+
+Echo selection is reproducible and attributable to the meeting of histories.
+
+
+An unresolved encounter does not manufacture a response.
+
+
+Native selection operates without neural learning.
+
+
+Tone, Color and Line projections originate from shared addressed states.
+
+
+Line chains regenerate appropriate geometry.
+
+
+Changes remain local to their actual dependencies.
+
+
+Existing physics, memory and scene tests remain operational.
+
+
+Browser-generated audiovisual states remain synchronized.
+
+
+Forward generation and reverse recognition are tested for consistency.
+
+
+Meaningful returns are distinguishable from redundant oscillation where the available records permit that distinction.
+
+
+The existing system remains usable on a phone.
+
+
+Measure:
+Actual memory consumption.
+CPU execution time.
+Address depth.
+Number of resolved elements.
+Number of changed relationships.
+Number of regenerated values.
+Number of persistent values.
+Native operation count.
+State transition cost.
+Seek cost.
+Reverse-navigation cost.
+Rendering cost.
+Back-and-forth transition frequency.
+Unique state discovery.
+Replay reproducibility.
+Compare against the existing baseline and a reasonably implemented flattened representation.
+Do not use deliberately inefficient comparison code to manufacture a favorable result.
+The research objective is to establish whether active computational work scales primarily with address depth, changed relationships and required projections rather than the total theoretical possibility space.
+
+23. Unresolved research must remain visible
+Maintain a formal research register for questions that have not yet been settled.
+Include:
+The addressing unit that carries at 100.
+The unplaced group of two Boolean operations.
+The exact Mawangdui lower-trigram order.
+The relationship between the Ten Wings and the five Mawangdui commentaries.
+The approximate stone tablet dimensions and character-grid arithmetic.
+Verification of the silk manuscript measurements.
+The historical transmission of the Fu Xi arrangement through Shao Yong.
+Teeple's Venus correction schedule.
+The exact conditions of Klein's linear feature-count computational claim.
+The significance, if any, of Fibonacci's thirteen and the thirteen-protofilament microtubule structure.
+The exact native bar-and-dot hold rule.
+The formal echo-selection mechanism.
+The relationship between address resolution, causal memory and reverse recognition.
+Investigate these without fabricating missing relationships.
+Do not treat numerical coincidence alone as proof of functional equivalence.
+Do not discard a research lead simply because its mechanism has not yet been established.
+
+24. Required implementation order
+Proceed in this order:
+Phase 1: Baseline
+Inspect the actual existing system, establish the executable baseline and identify working mechanisms.
+Phase 2: Native selection
+Implement trace-back selection through the meeting of causal histories using the existing available transformations.
+Phase 3: Dual memory
+Implement the occupied and completed path records required by trace-back, retaining causal provenance and native elapsed arithmetic.
+Where trace-back requires the new memory primitives, develop these dependencies together without pretending the phases are isolated.
+Phase 4: Native hold
+Implement and compare the experimental bar-and-dot hold mechanism.
+Phase 5: Calculator
+Integrate the complete native semantic calculator.
+Phase 6: Perceptual realization
+Connect the calculator to the existing sound, color, shape, physics, scene and regeneration mechanisms.
+Phase 7: Verification
+Execute the complete test suite, benchmark the alternatives and document the results.
+Do not skip foundational native computation to begin with superficial interface development.
+
+25. Required deliverables
+Return the actual integrated and executable system.
+Include:
+Complete modified source files.
+Existing working components preserved.
+Native calculator implementation.
+Trace-back selection mechanism.
+Occupied and completed path records.
+Experimental native hold mechanism.
+Semantic binding and traversal operations.
+Integration with living.html.
+Functional audiovisual projections.
+Deterministic test suite.
+Benchmark results.
+Configuration switches for comparison.
+Source references.
+Implementation change record.
+Unresolved research register.
+A complete runnable package.
+Do not report a mechanism as complete when it exists only as pseudocode, a placeholder, a mock, a diagram or an unconnected function.
+Report exactly what was executed, what passed, what failed, what changed and what remains incomplete.
+Preserve the project's existing canonical address and provenance requirements when promoting working artifacts.
+
+26. The governing distinction
+The system is not a conventional neural model disguised with I Ching terminology.
+It is not a calendar-themed random generator.
+It is not a procedural graphics demonstration.
+It is not an externally powered language model with a swarm interface.
+It is an investigation into whether structured positions, native arithmetic, autonomous relationships, completed causal histories and recursively interpreted state can supply a functioning computational mechanism in their own right.
+Positions are fixed.
+Occupants move.
+Relationships change.
+Completed transitions become history.
+History leaves recoverable structure.
+Two causal chains meet.
+The meeting produces a binding.
+The binding contributes to Space.
+Tone, Color and Line expose different perceptual qualities of the resulting state.
+The system calculates at the scale where the actual change occurs.
+Build the mechanism. Verify the mechanism. Preserve the structure.
+Do not substitute another architecture for the one specified here.
+

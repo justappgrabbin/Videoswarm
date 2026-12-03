@@ -7,6 +7,7 @@
  */
 
 import { getHexagramByBits, getHexagramByNumber } from './iching.js';
+import { composeATO, extractATO, locateHexagramInHouse } from './kleinPrimitives.js';
 
 export const PLANETS = [
   'SUN', 'ERT', 'MOO', 'NND', 'SND', 'MER', 'VEN',
@@ -238,39 +239,56 @@ export function evaluateKleinTool(selfBits, selfDimIndex, contextList) {
       intensity: 0,
       direction: [0, 0, 0],
       contextSignature: 'none',
+      atoBits: null,
+      houseId: null,
+      houseRow: null,
+      movingLineCount: 0,
     };
   }
 
-  // Joint non-additive mixing of self trigram pair + all co-active context hexagrams
-  const lowerSelf = selfBits & 7;
-  const upperSelf = (selfBits >> 3) & 7;
-  let jointHash = ((lowerSelf * 31) ^ (upperSelf * 17) ^ (selfDimIndex * 13)) & 0xffff;
+  // Authentic Sheldon Klein (1983) strong-equivalence ATO extraction & group composition
+  // across all co-active context hexagrams (strictly non-additive joint evaluation).
+  let jointATO = null;
   let dx = 0;
   let dy = 0;
   let dz = 0;
+  let dimShiftSum = 0;
   const sigParts = [`${selfDimIndex}:${selfBits}`];
 
   for (let i = 0; i < contextList.length; i++) {
     const ctx = contextList[i];
-    const xor = (selfBits ^ ctx.bits) & 63;
-    const andBits = (selfBits & ctx.bits) & 63;
-    // Non-additive joint coupling (cannot be obtained by summing individual evaluations)
-    jointHash = ((jointHash * 37) ^ ((xor + 3) * (andBits + 5)) ^ ((ctx.dimIndex + 1) * 29)) & 0xffff;
-    dx += ctx.dir[0] * (1 + (xor & 3) * 0.25);
-    dy += ctx.dir[1] * (1 + ((xor >> 2) & 3) * 0.25);
-    dz += ctx.dir[2] * (1 + ((xor >> 4) & 3) * 0.25);
+    const pairATO = extractATO(selfBits, ctx.bits, { width: 6, mode: 'equivalence' });
+    jointATO = jointATO ? composeATO(jointATO, pairATO) : pairATO;
+
+    // Weight directional contribution by which 2-line trigram-axis pairs are moving (0 in XNOR ATO)
+    const wx = pairATO.movingLines.includes(0) || pairATO.movingLines.includes(1) ? 1.4 : 1.1;
+    const wy = pairATO.movingLines.includes(2) || pairATO.movingLines.includes(3) ? 1.4 : 1.1;
+    const wz = pairATO.movingLines.includes(4) || pairATO.movingLines.includes(5) ? 1.4 : 1.1;
+    dx += ctx.dir[0] * wx;
+    dy += ctx.dir[1] * wy;
+    dz += ctx.dir[2] * wz;
+
+    dimShiftSum += Math.abs(selfDimIndex - (ctx.dimIndex ?? 0));
     sigParts.push(`${ctx.dimIndex}:${ctx.bits}`);
   }
 
+  const houseLoc = locateHexagramInHouse(jointATO.bitString);
+  const relation = KLEIN_RELATIONS[(houseLoc.house - 1) % KLEIN_RELATIONS.length];
+  const dimFactor = Math.min(0.12, (dimShiftSum / (contextList.length * 4)) * 0.12);
+  const rawIntensity =
+    0.25 + (jointATO.hammingShift / 6) * 0.42 + ((houseLoc.row - 1) / 7) * 0.2 + dimFactor;
+  const intensity = Number(Math.min(0.99, rawIntensity).toFixed(3));
   const len = Math.hypot(dx, dy, dz) || 1;
-  const relation = KLEIN_RELATIONS[jointHash % KLEIN_RELATIONS.length];
-  const intensity = 0.25 + ((jointHash >> 4) % 75) / 100;
 
   return {
     relation,
-    intensity: Number(intensity.toFixed(3)),
+    intensity,
     direction: [dx / len, dy / len, dz / len],
     contextSignature: sigParts.join('|'),
+    atoBits: jointATO.bitString,
+    houseId: houseLoc.houseId,
+    houseRow: houseLoc.row,
+    movingLineCount: jointATO.hammingShift,
   };
 }
 

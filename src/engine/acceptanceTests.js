@@ -74,6 +74,22 @@ import {
   UNRESOLVED_RESEARCH_REGISTER,
   WORKSPACE_AUDIT_NOTE,
 } from './researchRegister.js';
+import {
+  applyThreeValuedATO,
+  AutoLingLearner,
+  CommunityRuleDrift,
+  composeATO,
+  crossModalATOTools,
+  DependencyStyleParaphraser,
+  DiseminerMemory,
+  extractATO,
+  extractThreeValuedATO,
+  KLEIN_EIGHT_HOUSES,
+  locateHexagramInHouse,
+  solveHouseRowAnalogy,
+  transformEntireHouse,
+} from './kleinPrimitives.js';
+import { MessySimulationEngine } from './messyEngine.js';
 
 export function runAcceptanceTestSuite() {
   const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -1276,6 +1292,325 @@ export function runAcceptanceTestSuite() {
         openResearchItems: UNRESOLVED_RESEARCH_REGISTER.length,
       },
       detail: `Native 64⁶ ran in ${bench.nativeDepth6.totalMs}ms using ${bench.nativeDepth6.allocatedBytesEstimate}B vs ${bench.flattenedDepth3Baseline.allocatedBytesEstimate}B for 64³ flattened; all 13 open research items explicitly tracked.`,
+    };
+  });
+
+  // TEST 26: Klein (1983) Eight-House I Ching Strong-Equivalence ATO Algebra & 3-Valued Emergence ATO
+  runCase('T26', 'Klein (1983) Eight-House 64/64 ATO algebra & 3-valued emergence', () => {
+    const seen = new Set();
+    for (let bits = 0; bits < 64; bits++) {
+      const loc = locateHexagramInHouse(bits);
+      seen.add(`${loc.houseId}:${loc.row}`);
+    }
+
+    let validPairs = 0;
+    for (const h1 of KLEIN_EIGHT_HOUSES) {
+      for (const h2 of KLEIN_EIGHT_HOUSES) {
+        const res = transformEntireHouse(h1.id, h2.id);
+        if (res.allValid && res.products.length === 8) validPairs += 1;
+      }
+    }
+
+    const rowAnalogy = solveHouseRowAnalogy('creative', 5, 'abysmal');
+
+    // 3-Valued ATO structural emergence: unmarked slot (*) emerges as 1, active slot retracts to *
+    const ato3v = extractThreeValuedATO([1, 0, null, 1, null, 0], [1, 1, 1, null, null, 0]);
+    const app3v = applyThreeValuedATO([0, 1, null, 0, null, 1], ato3v);
+
+    const passed =
+      seen.size === 64 &&
+      validPairs === 64 &&
+      rowAnalogy.involutionValid === true &&
+      rowAnalogy.resultLocation.houseId === 'abysmal' &&
+      rowAnalogy.resultLocation.row === 5 &&
+      ato3v.emergentSlots.includes(2) &&
+      ato3v.retractedSlots.includes(3) &&
+      app3v.vector[2] === 1 &&
+      app3v.vector[3] === null;
+
+    return {
+      passed,
+      metrics: {
+        uniqueHouseMembers: seen.size,
+        exactHousePairs: `${validPairs}/64`,
+        rowAnalogyInvolution: rowAnalogy.involutionValid,
+        threeValuedResult: app3v.notation,
+      },
+      detail: `All 64 hexagrams mapped across 8 houses; all 64/64 house-to-house transformations exact via single XNOR ATO; 3-valued emergence (${ato3v.notation} → ${app3v.notation}) verified.`,
+    };
+  });
+
+  // TEST 27: Upgraded Authentic Klein Tool (ATO Group Composition + Eight-House Mapping, Zero Arbitrary Hash)
+  runCase('T27', 'Upgraded Klein Tool: authentic composed ATO & Eight-House mapping', () => {
+    const empty = evaluateKleinTool(46, 0, []);
+    const joint = evaluateKleinTool(46, 0, [
+      { bits: 11, dimIndex: 1, dir: [0, 1, 0] },
+      { bits: 50, dimIndex: 3, dir: [1, 0, 0] },
+    ]);
+    const expectedATO = composeATO(
+      extractATO(46, 11, { width: 6, mode: 'equivalence' }),
+      extractATO(46, 50, { width: 6, mode: 'equivalence' })
+    );
+    const expectedHouse = locateHexagramInHouse(expectedATO.bitString);
+
+    const passed =
+      empty.relation === 'unwitnessed' &&
+      empty.atoBits === null &&
+      joint.atoBits === expectedATO.bitString &&
+      joint.houseId === expectedHouse.houseId &&
+      joint.houseRow === expectedHouse.row &&
+      joint.movingLineCount === expectedATO.hammingShift &&
+      joint.intensity >= 0.25 &&
+      joint.intensity <= 0.99;
+
+    return {
+      passed,
+      metrics: {
+        composedATO: joint.atoBits,
+        houseId: joint.houseId,
+        houseRow: joint.houseRow,
+        relation: joint.relation,
+        movingLines: joint.movingLineCount,
+      },
+      detail: `evaluateKleinTool produced authentic composed ATO ${joint.atoBits} (${joint.houseId} row ${joint.houseRow} → ${joint.relation}) with zero hash substitution.`,
+    };
+  });
+
+  // TEST 28: Klein (1965) Dependency-Constrained Style Control & Paraphrasing
+  runCase('T28', 'Klein (1965) Dependency-Constrained Style Paraphraser', () => {
+    const paraphraser = new DependencyStyleParaphraser();
+    const depGraph = paraphraser.extractDependencyGraph([
+      { id: 'ROOT', role: 'root' },
+      { id: 'LIMB-1', parentId: 'ROOT', role: 'limb' },
+      { id: 'CROWN', parentId: 'LIMB-1', role: 'crown' },
+    ]);
+
+    const res = paraphraser.paraphrase({
+      sourceBits: 0b101110,
+      dependencyGraph: depGraph,
+      candidateLinks: [
+        { governor: 'ROOT', dependent: 'CROWN', relation: 'transitive-valid' },
+        { governor: 'CROWN', dependent: 'ROOT', relation: 'illegal-reverse' },
+      ],
+      targetStyle: {
+        name: 'Jade-Style',
+        colorChannel: 4,
+        tone: 5,
+        constraints: [
+          { dimension: 'color', mode: 'range', min: 1, max: 6 },
+          { dimension: 'tone', mode: 'fix', value: 5 },
+        ],
+      },
+    });
+
+    const passed =
+      res.preservedRegisterBits === 0b101110 &&
+      res.acceptedLinks.length === 1 &&
+      res.rejectedLinks.length === 1 &&
+      res.rejectedLinks[0].reason === 'NO_VALID_DEPENDENCY_PATH' &&
+      res.allConstraintsPassed === true &&
+      (res.surfaceDelta.colorBefore !== res.surfaceDelta.colorAfter ||
+        res.surfaceDelta.toneHzBefore !== res.surfaceDelta.toneHzAfter);
+
+    return {
+      passed,
+      metrics: {
+        acceptedLinks: res.acceptedLinks.length,
+        rejectedLinks: res.rejectedLinks.length,
+        colorShift: `${res.surfaceDelta.colorBefore}→${res.surfaceDelta.colorAfter}`,
+        toneShiftHz: `${res.surfaceDelta.toneHzBefore}→${res.surfaceDelta.toneHzAfter}`,
+      },
+      detail: `Preserved register 0b101110 and valid path ROOT→CROWN while rejecting illegal path CROWN→ROOT; shifted surface style (${res.surfaceDelta.colorBefore}→${res.surfaceDelta.colorAfter}).`,
+    };
+  });
+
+  // TEST 29: Klein (1968) AUTOLING Rule Induction, Informant YES/NO Recycle & Diseminer Memory
+  runCase('T29', 'Klein (1968) AUTOLING induction, informant recycle & Diseminer', () => {
+    const al = new AutoLingLearner();
+    const motifs = al.segmentMotifs(['water stabilizes north shell', 'fire stabilizes north shell']);
+    const induced = al.induceRuleFromExamples(
+      'stabilize_bond',
+      'water stabilizes north shell',
+      'fire stabilizes north shell'
+    );
+    const rec = al.recognize('earth stabilizes north shell');
+    const gen = al.generate('stabilize_bond', ['thunder']);
+
+    const yesRes = al.applyInformantFeedback(induced.rule.id, 'YES');
+    const noRes = al.applyInformantFeedback(induced.rule.id, 'NO', 'stone stabilizes north shell');
+    const afterRetract = al.recognize('earth stabilizes north shell');
+
+    const dm = new DiseminerMemory(2);
+    dm.ingest('water stabilizes north shell and fire stabilizes north shell');
+    const simWF = dm.similarity('water', 'fire');
+    const simDisjoint = dm.similarity('water', 'unseen_token');
+
+    const passed =
+      motifs.some((m) => m.motif === 'stabilizes north shell' && m.count === 2) &&
+      induced.ok === true &&
+      induced.rule.template === '$X1 stabilizes north shell' &&
+      rec.ok === true &&
+      rec.matches[0].bindings.$X1 === 'earth' &&
+      gen.ok === true &&
+      gen.surface === 'thunder stabilizes north shell' &&
+      yesRes.action === 'CONFIRMED' &&
+      noRes.action === 'RECYCLED_AND_RETRACTED' &&
+      al.recycleCount === 1 &&
+      afterRetract.ok === false &&
+      simWF > 0 &&
+      simDisjoint === 0;
+
+    return {
+      passed,
+      metrics: {
+        inducedTemplate: induced.rule.template,
+        generatedSurface: gen.surface,
+        recycleCount: al.recycleCount,
+        diseminerCosine: simWF,
+      },
+      detail: `Induced "${induced.rule.template}", confirmed on YES, recycled & retracted on NO (recycles=${al.recycleCount}); Diseminer cos(water,fire)=${simWF}.`,
+    };
+  });
+
+  // TEST 30: Klein MESSY (UWCS TR #272) Time-Stamped Triples, Private Sub-Universes & Runtime Meta-Compiler
+  runCase('T30', 'MESSY (TR #272) time-stamped triples, private universes & meta-compiler', () => {
+    const messy = new MessySimulationEngine();
+    messy.registerAgent({
+      id: 'AGENT-A',
+      bits: 0b101110,
+      initialTriples: [{ subject: 'AGENT-A', predicate: 'EXPERIENCES', object: 'strain' }],
+    });
+    messy.registerAgent({
+      id: 'AGENT-B',
+      bits: 0b010010,
+      initialTriples: [],
+    });
+
+    const compiled = messy.metaCompileRuleFromTriples({
+      id: 'META-STAB-1',
+      name: 'Strain Triggers ATO 111011',
+      whenTriples: [{ predicate: 'EXPERIENCES', object: 'strain' }],
+      atoMask: '111011',
+      assertTriples: [{ predicate: 'STATUS', object: 'stabilized' }],
+      endTriples: [{ predicate: 'EXPERIENCES', object: 'strain' }],
+    });
+
+    // Tick 1: Only Agent A holds the triple in its private sub-universe -> Agent B MUST remain isolated!
+    const tick1 = messy.stepTick();
+    const agentA = messy.agents.get('AGENT-A');
+    const agentB = messy.agents.get('AGENT-B');
+    const bUnchangedAfterTick1 = agentB.bits === 0b010010 && tick1.firedCount === 1 && tick1.fired[0].agentId === 'AGENT-A';
+
+    // Communicate triple A -> B, then Tick 2: Agent B now fires the runtime-compiled rule!
+    messy.communicateTriple('AGENT-A', 'AGENT-B', {
+      subject: 'AGENT-B',
+      predicate: 'EXPERIENCES',
+      object: 'strain',
+    });
+    const tick2 = messy.stepTick();
+
+    const completedA = agentA.subUniverse.queryCompleted({ predicate: 'EXPERIENCES', object: 'strain' });
+    const activeAtTick0 = agentA.subUniverse.queryAtTick(0).some((t) => t.predicate === 'EXPERIENCES');
+
+    const passed =
+      compiled.sourceNotation === 'MESSY-SEMANTIC-TRIPLES' &&
+      bUnchangedAfterTick1 &&
+      agentA.bits === 0b101010 && // 101110 XNOR 111011 = 101010
+      tick2.firedCount === 1 &&
+      tick2.fired[0].agentId === 'AGENT-B' &&
+      agentB.bits === 0b010110 && // 010010 XNOR 111011 = 010110
+      completedA.length === 1 &&
+      completedA[0].t_end === 1 &&
+      activeAtTick0 === true;
+
+    return {
+      passed,
+      metrics: {
+        tick1Fired: tick1.fired.map((e) => e.agentId).join(','),
+        tick2Fired: tick2.fired.map((e) => e.agentId).join(','),
+        agentABitsAfter: agentA.bits.toString(2).padStart(6, '0'),
+        agentBBitsAfter: agentB.bits.toString(2).padStart(6, '0'),
+      },
+      detail: `Runtime-compiled rule fired on AGENT-A at tick 1 while AGENT-B stayed isolated; after A→B communication, AGENT-B fired at tick 2; completed triples kept t_end=1.`,
+    };
+  });
+
+  // TEST 31: Klein (1966) Multi-Agent Diachronic Rule Drift (Deterministic Reproducibility & Lineage)
+  runCase('T31', 'Klein (1966) Multi-Agent Diachronic Rule Drift & lineage', () => {
+    const sim1 = new CommunityRuleDrift({ seed: 1966 });
+    const sim2 = new CommunityRuleDrift({ seed: 1966 });
+    const initWeights = { ...sim1.history[0].avgWeights };
+
+    let last1 = null;
+    let last2 = null;
+    for (let g = 0; g < 6; g++) {
+      last1 = sim1.stepGeneration();
+      last2 = sim2.stepGeneration();
+    }
+
+    const reproducible = JSON.stringify(last1.avgWeights) === JSON.stringify(last2.avgWeights);
+    const drifted = Object.keys(initWeights).some((k) => initWeights[k] !== last1.avgWeights[k]);
+
+    const passed =
+      reproducible &&
+      drifted &&
+      last1.generation === 6 &&
+      last1.borrowedCount > 0 &&
+      Array.isArray(last1.newChildParents) &&
+      last1.newChildParents.length === 2;
+
+    return {
+      passed,
+      metrics: {
+        generations: last1.generation,
+        reproducible,
+        drifted,
+        latestChild: last1.newChildId,
+        parents: last1.newChildParents?.join('+'),
+      },
+      detail: `6 generations reproduced identically for seed 1966; community rule weights drifted via peer borrowing & 2-parent child induction (${last1.newChildId}).`,
+    };
+  });
+
+  // TEST 32: Explicit 4-Way Compositional Distinction & Cross-Modal ATO Propagation
+  runCase('T32', '4-Way Compositional Modes (Repro/Paraphrase/Transform/Novel) + Cross-Modal ATO', () => {
+    const messy = new MessySimulationEngine();
+    const src = 0b101110;
+    const repro = messy.executeCompositionalMode({ mode: 'reproduction', sourceBits: src });
+    const para = messy.executeCompositionalMode({ mode: 'paraphrasing', sourceBits: src });
+    const trans = messy.executeCompositionalMode({ mode: 'transformation', sourceBits: src });
+    const novel = messy.executeCompositionalMode({ mode: 'novel-composition', sourceBits: src });
+    const cross = crossModalATOTools(0b111111, 0b111100, src);
+
+    const passed =
+      repro.isIdentity === true &&
+      repro.lineChanges === 0 &&
+      repro.recognized === true &&
+      repro.resultBits === src &&
+      para.resultBits === src &&
+      para.dependencyPreserved === true &&
+      para.styleChanged === true &&
+      trans.isIdentity === false &&
+      trans.reversible === true &&
+      trans.resultBits !== src &&
+      novel.parentATOs.length === 2 &&
+      novel.multiParentProvenance.length === 3 &&
+      novel.novelToSingleSources === true &&
+      novel.resultBits !== src &&
+      cross.analogy.involutionValid === true &&
+      cross.gpRgbBefore.length === 3 &&
+      cross.gpRgbAfter.length === 3;
+
+    return {
+      passed,
+      metrics: {
+        reproLineChanges: repro.lineChanges,
+        paraStyleChanged: para.styleChanged,
+        transReversible: trans.reversible,
+        novelResultBits: novel.resultBits,
+        novelToSources: novel.novelToSingleSources,
+      },
+      detail: `Strictly separated Reproduction (Δ=0), Paraphrasing (dep-invariant style shift), Transformation (reversible ATO ${trans.atoBits}), and Novel Composition (α₃=${novel.atoBits} → ${novel.resultBits}).`,
     };
   });
 

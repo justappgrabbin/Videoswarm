@@ -29,6 +29,21 @@ import { evaluateContextualActivation } from './activationSelection.js';
 import { MessySimulationEngine } from './messyEngine.js';
 import { GenotypicSwarmRuntime, sanitizePayload } from './dualSwarmCore.js';
 import { projectAllModalities } from './multimodalProjections.js';
+import {
+  QTable,
+  SemanticStateSpace,
+  clusterHexagram321,
+  colourRelation,
+  encodeBhantughChar,
+  runNonNeuralIngestAndLearn,
+  stepAllostasis,
+  stepBistableMatter,
+  stepBorbelySleep,
+  stepContact1965Community,
+  stepMorphGather,
+  stepTernarySwarm,
+  toBitArray,
+} from './donorPrimitives.js';
 
 export const RUNTIME_MODES = Object.freeze([
   { id: 'pure-js', label: 'Pure JavaScript', summary: 'Zero neural weights, deterministic offline execution' },
@@ -50,47 +65,82 @@ export const OUTPUT_MODALITIES = Object.freeze([
 export const OPEN_WEIGHT_MODELS = Object.freeze([
   {
     id: 'tinyllama-1.1b',
-    name: 'TinyLlama 1.1B Chat',
+    name: 'TinyLlama 1.1B Chat (Browser ONNX)',
     family: 'TinyLlama',
     category: 'text-rules',
-    roleLabel: 'Local Rule & Prompt LLM',
-    hfRepo: 'TinyLlama/TinyLlama-1.1B-Chat-v1.0',
-    ggufHintRepo: 'TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF',
+    browserReady: true,
+    roleLabel: 'Browser-Ready Weights (No Backend)',
+    hfRepo: 'onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX',
+    ggufHintRepo: 'Xenova/TinyLlama-1.1B-Chat-v1.0',
     params: '1.1B',
-    approxSize: '~637 MB (Q4_K_M)',
-    formats: ['GGUF', 'Safetensors', 'ONNX'],
+    approxSize: '~637 MB (ONNX q4 / GGUF)',
+    formats: ['ONNX (WebGPU/WASM)', 'GGUF', 'Safetensors'],
     ollamaCmd: 'ollama pull tinyllama',
-    hfCliCmd: 'huggingface-cli download TinyLlama/TinyLlama-1.1B-Chat-v1.0',
-    summary: 'Ultra-compact local language model for offline swarm rule descriptions, prompt expansion, and JSON drafts.',
+    hfCliCmd: 'huggingface-cli download onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX',
+    directLinks: [
+      { label: 'ONNX Browser Weights', url: 'https://huggingface.co/onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX/tree/main/onnx' },
+      { label: 'Xenova Browser Repo', url: 'https://huggingface.co/Xenova/TinyLlama-1.1B-Chat-v1.0/tree/main/onnx' },
+      { label: 'GGUF Weights', url: 'https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF/tree/main' },
+    ],
+    summary: 'Quantized ONNX & GGUF TinyLlama weights downloadable directly from Hugging Face — compatible with browser WebGPU/WASM runtimes (no backend needed).',
+  },
+  {
+    id: 'qwen2.5-0.5b',
+    name: 'Qwen 2.5 0.5B Instruct (Browser ONNX)',
+    family: 'Qwen',
+    category: 'text-rules',
+    browserReady: true,
+    roleLabel: 'Fastest Browser-Ready Weights (No Backend)',
+    hfRepo: 'onnx-community/Qwen2.5-0.5B-Instruct',
+    ggufHintRepo: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF',
+    params: '0.5B',
+    approxSize: '~390 MB (ONNX q4)',
+    formats: ['ONNX (WebGPU/WASM)', 'GGUF', 'Safetensors'],
+    ollamaCmd: 'ollama pull qwen2.5:0.5b',
+    hfCliCmd: 'huggingface-cli download onnx-community/Qwen2.5-0.5B-Instruct',
+    directLinks: [
+      { label: 'ONNX Browser Weights', url: 'https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/tree/main/onnx' },
+      { label: 'GGUF Weights', url: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/main' },
+    ],
+    summary: 'Ultra-light Qwen 2.5 0.5B browser-compatible ONNX weights for fast offline downloads and client-side WebGPU/WASM execution without a backend.',
   },
   {
     id: 'qwen2.5-1.5b',
-    name: 'Qwen 2.5 1.5B Instruct',
+    name: 'Qwen 2.5 1.5B Instruct (Browser ONNX)',
     family: 'Qwen',
     category: 'text-rules',
-    roleLabel: 'Local Structured JSON & Code LLM',
-    hfRepo: 'Qwen/Qwen2.5-1.5B-Instruct',
+    browserReady: true,
+    roleLabel: 'Browser-Ready Code & Rule Weights (No Backend)',
+    hfRepo: 'onnx-community/Qwen2.5-1.5B-Instruct',
     ggufHintRepo: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF',
     params: '1.5B',
-    approxSize: '~980 MB (Q4_K_M)',
-    formats: ['GGUF', 'Safetensors', 'ONNX'],
+    approxSize: '~980 MB (ONNX q4 / GGUF)',
+    formats: ['ONNX (WebGPU/WASM)', 'GGUF', 'Safetensors'],
     ollamaCmd: 'ollama pull qwen2.5:1.5b',
-    hfCliCmd: 'huggingface-cli download Qwen/Qwen2.5-1.5B-Instruct-GGUF',
-    summary: 'Strong compact instruction model for local Pure JS piece analysis, ATO synthesis, and A/B critique.',
+    hfCliCmd: 'huggingface-cli download onnx-community/Qwen2.5-1.5B-Instruct',
+    directLinks: [
+      { label: 'ONNX Browser Weights', url: 'https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct/tree/main/onnx' },
+      { label: 'GGUF Weights', url: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/main' },
+    ],
+    summary: 'Browser-ready ONNX & GGUF Qwen 2.5 1.5B weights with strong structured JSON & JS reasoning, downloadable straight from Hugging Face.',
   },
   {
     id: 'wan2.1-t2v-1.3b',
     name: 'Wan 2.1 T2V 1.3B',
     family: 'Wan',
     category: 'video',
+    browserReady: false,
     roleLabel: 'Local Video Maker Weights',
     hfRepo: 'Wan-AI/Wan2.1-T2V-1.3B',
     ggufHintRepo: 'Wan-AI/Wan2.1-T2V-1.3B',
     params: '1.3B',
     approxSize: '~2.8 GB (FP8 / BF16)',
-    formats: ['Safetensors', 'GGUF', 'Diffusers'],
+    formats: ['Safetensors', 'Diffusers'],
     ollamaCmd: 'comfyui / diffusers (WanPipeline)',
     hfCliCmd: 'huggingface-cli download Wan-AI/Wan2.1-T2V-1.3B',
+    directLinks: [
+      { label: 'Download Weights (HF)', url: 'https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B/tree/main' },
+    ],
     summary: 'Open-weights local Text/Image-to-Video Diffusion Transformer runnable on consumer GPUs (8 GB+ VRAM).',
   },
   {
@@ -98,6 +148,7 @@ export const OPEN_WEIGHT_MODELS = Object.freeze([
     name: 'Chitra Tiny (212M)',
     family: 'Chitra',
     category: 'photo',
+    browserReady: false,
     roleLabel: 'Local Photo Maker Weights',
     hfRepo: 'udgamlabs/Chitra-Tiny',
     ggufHintRepo: 'udgamlabs/Chitra-Tiny',
@@ -106,6 +157,9 @@ export const OPEN_WEIGHT_MODELS = Object.freeze([
     formats: ['Safetensors', 'Diffusers'],
     ollamaCmd: 'diffusers / local python runner',
     hfCliCmd: 'huggingface-cli download udgamlabs/Chitra-Tiny',
+    directLinks: [
+      { label: 'Download Weights (HF)', url: 'https://huggingface.co/udgamlabs/Chitra-Tiny/tree/main' },
+    ],
     summary: 'Lightweight 212M open-weights CC0 Diffusion Transformer trained from scratch for local photo generation.',
   },
   {
@@ -113,6 +167,7 @@ export const OPEN_WEIGHT_MODELS = Object.freeze([
     name: 'Ditya / TinyDiT Photo & Motion',
     family: 'Ditya / DiT',
     category: 'photo-video',
+    browserReady: false,
     roleLabel: 'Custom DiT / Ditya Checkpoint Slot',
     hfRepo: 'facebook/DiT-XL-2-256',
     ggufHintRepo: 'facebook/DiT-XL-2-256',
@@ -121,6 +176,9 @@ export const OPEN_WEIGHT_MODELS = Object.freeze([
     formats: ['Safetensors', 'ONNX', 'GGUF'],
     ollamaCmd: 'Mount local .safetensors / custom HF repo',
     hfCliCmd: 'huggingface-cli download facebook/DiT-XL-2-256',
+    directLinks: [
+      { label: 'DiT-XL Weights (HF)', url: 'https://huggingface.co/facebook/DiT-XL-2-256/tree/main' },
+    ],
     summary: 'Bind your own Ditya or Diffusion Transformer (DiT / TinyDiT) Hugging Face repo or local checkpoint file for photo & video conditioning.',
   },
 ]);
@@ -131,6 +189,10 @@ export const SELECTION_MECHANICS = Object.freeze([
   { id: 'weighted-tzolkin', label: 'Tzolk’in Damped w/(1+r)' },
   { id: 'bar-dot-hold', label: 'Maya Bar-and-Dot Hold' },
   { id: 'ternary-nuclear', label: 'Ternary STI + Nuclear 16' },
+  { id: 'donor-ternary-charge', label: 'Synthia Ternary Charge (+/0/-)' },
+  { id: 'donor-qlearn-policy', label: 'Synthia Q-Learning (Non-Neural)' },
+  { id: 'donor-morphmatter-ising', label: 'Synthia MorphMatter (1-Bit + Ising)' },
+  { id: 'donor-bhantugh-opcode', label: 'Synthia BHANTUGH ASCII Opcodes' },
 ]);
 
 export const MEMORY_MECHANICS = Object.freeze([
@@ -138,6 +200,9 @@ export const MEMORY_MECHANICS = Object.freeze([
   { id: 'messy-metacompiler', label: 'MESSY Meta-Compiler (TR #272)' },
   { id: 'autoling-informant', label: 'AUTOLING Induction + Recycle' },
   { id: 'diachronic-drift', label: 'Klein 1966 Diachronic Drift' },
+  { id: 'donor-fpgrowth-reading', label: 'Synthia FP-Growth + AUTOLING Reading' },
+  { id: 'donor-being-physiology', label: 'Synthia Being Physiology + Contact 1965' },
+  { id: 'donor-nucleotide-space', label: 'Synthia Nucleotide StateSpace + Resonance' },
 ]);
 
 const VALID_RUNTIME = new Set(RUNTIME_MODES.map((m) => m.id));
@@ -307,6 +372,146 @@ export const STARTER_STORE_BLUEPRINTS = Object.freeze([
     stepLength: 0.52,
     geminiRole: 'none',
     builtIn: true,
+  },
+  {
+    id: 'bp-donor-synthia-nonneural-learner',
+    name: 'Synthia Non-Neural Learner (Q-Learn + FP-Growth)',
+    tagline: 'Extracted from synthia-lean-v64: tabular Q-Learning + FP-Growth association rules + AUTOLING distributional reading.',
+    runtimeMode: 'pure-js',
+    modality: 'boolean-vectors',
+    selectionMechanic: 'donor-qlearn-policy',
+    memoryMechanic: 'donor-fpgrowth-reading',
+    seedBits: 0b101100,
+    atoMask: '110110',
+    unitCount: 20,
+    symmetryFold: 3,
+    coupling: 0.7,
+    mutationRate: 0.2,
+    dampingStrength: 0.78,
+    branchAngleRad: 0.64,
+    stepLength: 0.58,
+    geminiRole: 'none',
+    builtIn: true,
+    sourceMeta: {
+      origin: 'donor-archive',
+      owner: 'justappgrabbin',
+      repo: 'Generative-reality',
+      path: 'donors/synthia-lean-v64/synthia/{qlearn,fpgrowth,reading}.js',
+      url: 'https://github.com/justappgrabbin/Generative-reality/tree/main/donors/synthia-lean-v64',
+      detectedSignals: ['Non-Neural Q-Learning', 'FP-Growth Rules', 'AUTOLING Reading'],
+    },
+  },
+  {
+    id: 'bp-donor-synthia-ternary-321',
+    name: 'Synthia Ternary Charge & 3-2-1 Lo Shu',
+    tagline: 'Extracted from synthia-lean-v64 kernel: +/0/- partner-line charge (Klein Table 2) + 3-2-1 Klein-4 clustering on Lo Shu.',
+    runtimeMode: 'pure-js',
+    modality: 'dual-swarm',
+    selectionMechanic: 'donor-ternary-charge',
+    memoryMechanic: 'donor-nucleotide-space',
+    seedBits: 0b111010,
+    atoMask: '101101',
+    unitCount: 24,
+    symmetryFold: 4,
+    coupling: 0.74,
+    mutationRate: 0.22,
+    dampingStrength: 0.8,
+    branchAngleRad: 0.7,
+    stepLength: 0.6,
+    geminiRole: 'none',
+    builtIn: true,
+    sourceMeta: {
+      origin: 'donor-archive',
+      owner: 'justappgrabbin',
+      repo: 'Generative-reality',
+      path: 'donors/synthia-lean-v64/synthia/kernel/{ternary,cluster321,loshu,klein4}.js',
+      url: 'https://github.com/justappgrabbin/Generative-reality/tree/main/donors/synthia-lean-v64',
+      detectedSignals: ['Ternary +/0/- Charge', '3-2-1 Klein-4 Cluster', 'Lo Shu Topology'],
+    },
+  },
+  {
+    id: 'bp-donor-synthia-morphmatter',
+    name: 'Synthia MorphMatter (1-Bit Sight + Ising)',
+    tagline: 'Extracted from synthia-lean-v64 morphmatter.js: Gauci 1-bit line-of-sight aggregation + bistable Ising programmable matter.',
+    runtimeMode: 'pure-js',
+    modality: '3d-morph',
+    selectionMechanic: 'donor-morphmatter-ising',
+    memoryMechanic: 'donor-being-physiology',
+    seedBits: 0b011011,
+    atoMask: '110011',
+    unitCount: 18,
+    symmetryFold: 3,
+    coupling: 0.68,
+    mutationRate: 0.24,
+    dampingStrength: 0.74,
+    branchAngleRad: 0.68,
+    stepLength: 0.62,
+    geminiRole: 'none',
+    builtIn: true,
+    sourceMeta: {
+      origin: 'donor-archive',
+      owner: 'justappgrabbin',
+      repo: 'Generative-reality',
+      path: 'donors/synthia-lean-v64/synthia/{morphmatter,beings/*}.js',
+      url: 'https://github.com/justappgrabbin/Generative-reality/tree/main/donors/synthia-lean-v64',
+      detectedSignals: ['1-Bit Sight Gather', 'Bistable Ising Matter', 'Allostasis & Borbely Sleep'],
+    },
+  },
+  {
+    id: 'bp-donor-primitive-bhantugh',
+    name: 'Synthia Primitive BHANTUGH Opcodes',
+    tagline: 'Extracted from synthia-r65.2-primitive: 8-layer BHANTUGH encoding, ASCII behavioral opcodes (attract/orbit/spiral/flock) & Resonance.',
+    runtimeMode: 'pure-js',
+    modality: 'video-synth',
+    selectionMechanic: 'donor-bhantugh-opcode',
+    memoryMechanic: 'donor-nucleotide-space',
+    seedBits: 0b100101,
+    atoMask: '011110',
+    unitCount: 22,
+    symmetryFold: 6,
+    coupling: 0.76,
+    mutationRate: 0.26,
+    dampingStrength: 0.72,
+    branchAngleRad: 0.74,
+    stepLength: 0.56,
+    geminiRole: 'none',
+    builtIn: true,
+    sourceMeta: {
+      origin: 'donor-archive',
+      owner: 'justappgrabbin',
+      repo: 'Generative-reality',
+      path: 'donors/synthia-r65.2-primitive/{bhantugh_ops,encoding,statespace}.js',
+      url: 'https://github.com/justappgrabbin/Generative-reality/tree/main/donors/synthia-r65.2-primitive',
+      detectedSignals: ['BHANTUGH 8-Layer', 'ASCII Opcodes', 'Nucleotide StateSpace'],
+    },
+  },
+  {
+    id: 'bp-donor-synthia-beings-contact',
+    name: 'Synthia Being Physiology + Contact 1965',
+    tagline: 'Extracted from synthia-lean-v64: Allostasis wear, Borbely two-process sleep, Dunbar social layers, Theory-of-Mind & Klein 1965 contact grammar.',
+    runtimeMode: 'pure-js',
+    modality: 'dual-swarm',
+    selectionMechanic: 'donor-ternary-charge',
+    memoryMechanic: 'donor-being-physiology',
+    seedBits: 0b010110,
+    atoMask: '101011',
+    unitCount: 16,
+    symmetryFold: 4,
+    coupling: 0.65,
+    mutationRate: 0.19,
+    dampingStrength: 0.82,
+    branchAngleRad: 0.62,
+    stepLength: 0.58,
+    geminiRole: 'none',
+    builtIn: true,
+    sourceMeta: {
+      origin: 'donor-archive',
+      owner: 'justappgrabbin',
+      repo: 'Generative-reality',
+      path: 'donors/synthia-lean-v64/synthia/{beings/*,kernel/contact1965.js}',
+      url: 'https://github.com/justappgrabbin/Generative-reality/tree/main/donors/synthia-lean-v64',
+      detectedSignals: ['Allostasis + Sleep', 'Dunbar + ToM', 'Klein 1965 Contact'],
+    },
   },
 ]);
 
@@ -630,6 +835,45 @@ export function runSingleBlueprintTrial(rawBlueprint, { ticks = 120, seeds = 3 }
           }
         }
         next = bestBits;
+      } else if (bp.selectionMechanic === 'donor-ternary-charge') {
+        const partnerBits = (cur ^ parseInt(bp.atoMask, 2)) & 63;
+        const tern = stepTernarySwarm(cur, partnerBits, step, bp.dampingStrength, prev);
+        next = tern.nextBits;
+        if (tern.eventKind === 'harmony' || tern.eventKind === 'contact') coherentBindings += 1;
+      } else if (bp.selectionMechanic === 'donor-qlearn-policy') {
+        // Real non-neural tabular Q-learning online during the trial
+        if (!knowingUnit._donorQ) {
+          knowingUnit._donorQ = new QTable({ alpha: 0.4, gamma: 0.88, seed: 300 + s * 31 });
+        }
+        const actions = ['0', '1', '2', '3', '4', '5'];
+        const sKey = String(cur & 7);
+        const act = knowingUnit._donorQ.epsilonGreedy(sKey, actions, Math.max(0.08, bp.mutationRate * 0.8));
+        next = (cur ^ (1 << Number(act))) & 63;
+        const reward = next === prev ? -0.6 * bp.dampingStrength : visited.has(next) ? 0.1 : 0.85;
+        knowingUnit._donorQ.update(sKey, act, reward, String(next & 7), actions);
+        if (reward > 0.5) coherentBindings += 1;
+      } else if (bp.selectionMechanic === 'donor-morphmatter-ising') {
+        const spins = toBitArray(cur, 6).map((b) => (b ? 1 : -1));
+        const fieldH = toBitArray(parseInt(bp.atoMask, 2), 6).map((b) => (b ? 0.55 : -0.55));
+        const ising = stepBistableMatter(spins, fieldH, {
+          J: bp.coupling,
+          T: Math.max(0.15, bp.mutationRate * 2.2),
+          seed: 700 + s * 101 + step,
+        });
+        next = ising.bits6;
+        if (next === prev && rng() < bp.dampingStrength) {
+          next = (next ^ (1 << (step % 6))) & 63;
+        }
+        if (ising.flips > 0) coherentBindings += 1;
+      } else if (bp.selectionMechanic === 'donor-bhantugh-opcode') {
+        const enc = encodeBhantughChar(64 + ((cur + step) & 31));
+        const cl = clusterHexagram321(cur);
+        const shift = enc.opcode === 'spiral' || enc.opcode === 'orbit' ? (step % 6) : (cl.emergentTrigramBits % 6);
+        next = (cur ^ (1 << shift)) & 63;
+        if (next === prev && rng() < bp.dampingStrength) {
+          next = (next ^ (1 << ((shift + 3) % 6))) & 63;
+        }
+        if (enc.opcode !== 'hold') coherentBindings += 1;
       } else {
         // traceback-promise: causal chain encounter + Promise +b/-b binding
         const envBits = (cur ^ (1 << (step % 6)) ^ (rng() < bp.mutationRate ? 1 << ((step + 2) % 6) : 0)) & 63;
@@ -712,6 +956,37 @@ export function runSingleBlueprintTrial(rawBlueprint, { ticks = 120, seeds = 3 }
     const dr = new CommunityRuleDrift({ seed: 1966 + bp.seedBits });
     const g3 = dr.stepGeneration();
     memoryMetric = g3.borrowedCount;
+  } else if (bp.memoryMechanic === 'donor-fpgrowth-reading') {
+    const corpus = sampleTrajectory
+      .map((b) => {
+        const hx = getHexagramByBits(b);
+        return `gate ${hx.number} ${hx.lowerTrigram.name} ${hx.upperTrigram.name} ${hx.singleTitle}`;
+      })
+      .join('\n');
+    const learned = runNonNeuralIngestAndLearn(corpus, { sourceLabel: bp.id, episodes: 36 });
+    memoryMetric = learned.fpGrowth.topRules.length + learned.readReport.patternsCount;
+  } else if (bp.memoryMechanic === 'donor-being-physiology') {
+    const contact = stepContact1965Community(['R1', 'R2', 'R3'], 10, 1965 + bp.seedBits);
+    const allo = stepAllostasis(0.2, bp.mutationRate, 15);
+    const sleepS = stepBorbelySleep(0.35, false, 60);
+    const gathered = stepMorphGather(
+      sampleTrajectory.slice(0, 8).map((b, idx) => ({
+        x: Math.cos(idx) * 0.25,
+        y: Math.sin(idx) * 0.25,
+        theta: (b / 64) * Math.PI * 2,
+      }))
+    );
+    memoryMetric = contact.exchanges + gathered.sightings + (allo.band === 'resilient' && sleepS < 0.7 ? 1 : 0);
+  } else if (bp.memoryMechanic === 'donor-nucleotide-space') {
+    const ns = new SemanticStateSpace();
+    for (let i = 0; i < Math.min(12, sampleTrajectory.length); i++) {
+      const hx = getHexagramByBits(sampleTrajectory[i]);
+      ns.addWord(hx.lowerTrigram.name, { gate: hx.number, dim: 'D1' });
+      ns.addWord(hx.upperTrigram.name, { gate: hx.number, dim: 'D2' });
+      const rel = colourRelation((hx.lowerTrigram.bits % 6) + 1, (hx.upperTrigram.bits % 6) + 1);
+      ns.bond(hx.lowerTrigram.name, hx.upperTrigram.name, rel === 'resonance');
+    }
+    memoryMetric = ns.getStats().edgeCount;
   } else {
     memoryMetric = snap.metrics.totalPromiseCrossings;
   }

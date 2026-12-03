@@ -21,6 +21,7 @@ import {
 } from '../engine/dualSwarmCore.js';
 import { KLEIN_EIGHT_HOUSES } from '../engine/kleinPrimitives.js';
 import { playToneProjection } from '../engine/multimodalProjections.js';
+import { HelpTip } from './HelpTip';
 
 interface DualSwarmWorkspaceProps {
   onSelectBits?: (bits: number) => void;
@@ -687,8 +688,8 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#07090E] text-slate-200 overflow-hidden">
-      {/* Unified Lifecycle Toolbar (Single-line controls, plain language, zero pills) */}
-      <div className="shrink-0 border-b border-slate-800/90 bg-[#090C13] px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+      {/* Unified Lifecycle Toolbar (Mobile-friendly wrapping + plain-language ? tips) */}
+      <div className="shrink-0 border-b border-slate-800/90 bg-[#090C13] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -737,6 +738,12 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
             <span>Draw Field</span>
           </button>
 
+          <HelpTip
+            title="Acquire Image & Draw Field"
+            body="Upload any photo or sketch a quick doodle — the swarm clusters the colors and positions into a reusable growth rule so the 3D swarm actually tries to build what you showed it!"
+            tryThis="Tap Draw Field, scribble two colors, and tap Compile Rule."
+          />
+
           <button
             type="button"
             onClick={handleConstruct}
@@ -764,7 +771,12 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
             <span>Reproduce</span>
           </button>
 
-          <div className="flex items-center gap-1 pl-1">
+          <HelpTip
+            title="Construct, Refine & Reproduce"
+            body="Construct grows new cells from the active rule. Refine nudges cells together to tighten the shape and reduce error. Reproduce clones a fresh swarm instance using the same learned rule."
+          />
+
+          <div className="flex flex-wrap items-center gap-1">
             <select
               value={transformMode}
               onChange={(e) => setTransformMode(e.target.value as 'house' | 'composite')}
@@ -792,6 +804,10 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
               <Shuffle className="w-3.5 h-3.5" />
               <span>Transform</span>
             </button>
+            <HelpTip
+              title="Eight-House ATO Transform"
+              body="Applies a pure bitwise analogy across the entire swarm at once, shifting every unit's 6-bit state into a new harmonic family (House) without breaking their relationships."
+            />
           </div>
 
           <button
@@ -805,8 +821,8 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
         </div>
 
         {/* Clean Unboxed Metadata */}
-        <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-slate-400 whitespace-nowrap">
-          <span>{backendConnected ? 'Backend Swarm API' : 'Local Isomorphic Swarm'}</span>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 font-mono text-[11px] tabular-nums text-slate-400">
+          <span>{backendConnected ? 'Backend Swarm API' : 'Local Swarm'}</span>
           <span aria-hidden="true">·</span>
           <span>Tick {snapshot.tick}</span>
           <span aria-hidden="true">·</span>
@@ -816,11 +832,11 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
         </div>
       </div>
 
-      {/* Main Split Stage: Phenotypic 3D Collective Renderer (Left) + Genotypic Automata Mesh & Inspector (Right) */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+      {/* Main Split Stage: Mobile-scrollable vertical stack -> Desktop 12-col split */}
+      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 overflow-y-auto lg:overflow-hidden lab-scroll">
         {/* LEFT (7 cols): Phenotypic Collective Swarm Generative Canvas */}
-        <div className="lg:col-span-7 relative min-h-[320px] border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-[#07090E] overflow-hidden">
-          <div ref={stage3DRef} className="w-full h-full" />
+        <div className="lg:col-span-7 relative h-[46vh] min-h-[280px] lg:h-full shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-[#07090E] overflow-hidden">
+          <div ref={stage3DRef} className="w-full h-full touch-none" />
 
           {webglLost && (
             <div className="absolute inset-0 flex items-center justify-center bg-[#07090E]/90 text-xs text-slate-300">
@@ -829,9 +845,15 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
           )}
 
           {/* Discreet Semantic Overlay Header */}
-          <div className="absolute top-3 left-3 z-10 pointer-events-auto flex items-center gap-3 bg-black/50 backdrop-blur-sm border border-white/10 rounded px-3 py-1.5 text-xs">
-            <span className="font-medium text-slate-100">Phenotypic Collective Renderer</span>
-            <span className="text-slate-500" aria-hidden="true">·</span>
+          <div className="absolute top-2.5 left-2.5 z-10 pointer-events-auto max-w-[calc(100%-1.25rem)] flex flex-wrap items-center gap-2 bg-black/60 backdrop-blur-sm border border-white/10 rounded px-2.5 py-1.5 text-xs">
+            <span className="font-medium text-slate-100 flex items-center gap-1">
+              <span>3D Swarm Stage</span>
+              <HelpTip
+                title="3D Phenotypic Stage"
+                body="This is the visible 3D body grown by your swarm. Drag with one finger or mouse to spin the camera. Switch between Select Cell (tap any glowing orb to inspect its bits) and Sculpt Feedback (drag an orb to teach the rule a new shape)."
+              />
+            </span>
+            <span className="text-slate-500 hidden sm:inline" aria-hidden="true">·</span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -849,22 +871,22 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
                   interactionMode === 'sculpt' ? 'bg-slate-700 text-emerald-300' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Sculpt Feedback
+                Sculpt
               </button>
             </div>
           </div>
 
           {/* Discreet Bottom Feedback Bar */}
-          <div className="absolute bottom-3 left-3 right-3 z-10 pointer-events-none flex items-center justify-between gap-3 bg-black/55 backdrop-blur-sm border border-white/10 rounded px-3 py-1.5 text-[11px] text-slate-300">
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 z-10 pointer-events-none flex items-center justify-between gap-2 bg-black/60 backdrop-blur-sm border border-white/10 rounded px-2.5 py-1.5 text-[11px] text-slate-300">
             <span className="truncate">{statusNote}</span>
-            <span className="font-mono text-slate-400 shrink-0 tabular-nums">
-              Drag orbit · Click cell to {interactionMode === 'sculpt' ? 'push rule feedback' : 'inspect'}
+            <span className="hidden sm:inline font-mono text-slate-400 shrink-0 tabular-nums">
+              Drag orbit · Tap cell to {interactionMode === 'sculpt' ? 'sculpt' : 'inspect'}
             </span>
           </div>
 
           {/* Inline Draw Field Acquisition Pad */}
           {showSketchPad && (
-            <div className="absolute top-14 left-3 z-20 w-64 rounded border border-slate-700 bg-[#0B0F17]/95 backdrop-blur-sm p-3 space-y-2.5 shadow-xl">
+            <div className="absolute top-14 left-2.5 z-20 w-[min(16rem,calc(100%-1.25rem))] rounded border border-slate-700 bg-[#0B0F17]/95 backdrop-blur-sm p-3 space-y-2.5 shadow-xl">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-slate-100">Draw Visual Field</span>
                 <button
@@ -928,11 +950,17 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
         </div>
 
         {/* RIGHT (5 cols): Coupled Genotypic Automata Mesh + Unified 5D Entity Inspector */}
-        <div className="lg:col-span-5 min-h-0 flex flex-col bg-[#090C13] overflow-hidden">
+        <div className="lg:col-span-5 min-h-0 flex flex-col bg-[#090C13] lg:overflow-hidden">
           {/* Top: Genotypic Backend Automata Mesh */}
-          <div className="shrink-0 h-[44%] min-h-[210px] border-b border-slate-800/90 flex flex-col">
-            <div className="px-3.5 py-2 border-b border-slate-800/70 flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-100">Genotypic Automata Mesh (5D Backend)</span>
+          <div className="shrink-0 h-[230px] lg:h-[44%] lg:min-h-[210px] border-b border-slate-800/90 flex flex-col">
+            <div className="px-3 sm:px-3.5 py-2 border-b border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-slate-100 flex items-center gap-1">
+                <span>Genotypic Automata Mesh</span>
+                <HelpTip
+                  title="Genotypic Automata Mesh"
+                  body="This map shows the hidden brain behind the 3D swarm: the 5 dimension hubs in the center and every individual cell around the ring. Tap any dot to inspect or flip its 6 bits."
+                />
+              </span>
               <span className="font-mono text-[11px] text-slate-400 tabular-nums">
                 {snapshot.metrics.automatonCount} automata · {snapshot.metrics.totalPromiseCrossings} crossings
               </span>
@@ -947,15 +975,15 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
           </div>
 
           {/* Bottom: Unified Genotype <-> Phenotype Inspector & Recursive Qualitative Frame */}
-          <div className="flex-1 min-h-0 overflow-y-auto lab-scroll p-3.5 space-y-3.5 text-xs">
+          <div className="flex-1 min-h-0 lg:overflow-y-auto lab-scroll p-3 sm:p-3.5 space-y-3.5 text-xs">
             {selectedEntity && (
               <>
                 <div className="flex items-start justify-between gap-2 border-b border-slate-800/80 pb-2">
-                  <div>
-                    <div className="font-semibold text-slate-100">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-100 truncate">
                       {selectedEntity.hexagram.unicode} {selectedEntity.label}
                     </div>
-                    <div className="font-mono text-[10px] text-slate-400 mt-0.5">
+                    <div className="font-mono text-[10px] text-slate-400 mt-0.5 break-all">
                       {selectedEntity.dimensionName} ({selectedEntity.dimensionId}) · {selectedEntity.addressString}
                     </div>
                   </div>
@@ -971,8 +999,14 @@ export const DualSwarmWorkspace: React.FC<DualSwarmWorkspaceProps> = ({ onSelect
 
                 {/* Clickable 6-Bit Hexagram Register -> Flips Backend Automaton & Reshapes 3D Cell */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Hexagram Register (Click bit to mutate backend automaton)</span>
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-400">
+                    <span className="flex items-center gap-1">
+                      <span>6-Bit Hexagram Register</span>
+                      <HelpTip
+                        title="6-Bit Hexagram Register"
+                        body="Each unit's DNA is just 6 switches (0 or 1). Tap any switch below to flip it on/off and immediately watch the 3D cell reshape and change color!"
+                      />
+                    </span>
                     <span className="font-mono text-slate-300">
                       House: {selectedEntity.houseId} · Row {selectedEntity.houseRow}
                     </span>

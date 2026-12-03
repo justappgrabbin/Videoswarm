@@ -18,6 +18,32 @@ import {
   runSingleBlueprintTrial,
   validateBlueprint,
 } from './swarmFactory.js';
+import {
+  QTable,
+  SemanticStateSpace,
+  SwarmReadingLearner,
+  atoFold,
+  chargeOfHexagramLine,
+  clusterHexagram321,
+  colourRelation,
+  dunbarLayerForAffinity,
+  encodeBhantughChar,
+  fpGrowth,
+  meetCharge,
+  mineAssociationRules,
+  noteTheoryOfMindPerception,
+  processCircadianC,
+  runNonNeuralIngestAndLearn,
+  stepAllostasis,
+  stepBistableMatter,
+  stepBorbelySleep,
+  stepContact1965Community,
+  stepMorphGather,
+  stepTernarySwarm,
+  toBitArray,
+  xnorFromNand,
+  xorFromNand,
+} from './donorPrimitives.js';
 import { analyzeNuclearChain, invertHexagramBits, NUCLEAR_16_BITS, reverseHexagramBits } from './iching.js';
 import {
   computeCycleRound,
@@ -2010,6 +2036,168 @@ export function runAcceptanceTestSuite() {
         deployedCells: snap.cells.length,
       },
       detail: `Verified ${families.size} open-weight model families (TinyLlama, Qwen, Wan, Chitra, Ditya/DiT) and clean blueprint deploy into GenotypicSwarmRuntime.`,
+    };
+  });
+
+  // TEST 44: Donor Non-Neural Learning Suite (Q-Learning, FP-Growth, AUTOLING Distributional Reading)
+  runCase('T44', 'Synthia non-neural learners (Q-Table, FP-Growth, AUTOLING reading)', () => {
+    // 1. Q-learning 5-cell corridor convergence (exact donor test)
+    const q = new QTable({ alpha: 0.5, gamma: 0.9, seed: 3 });
+    const acts = ['L', 'R'];
+    for (let ep = 0; ep < 180; ep++) {
+      let s = 0;
+      for (let k = 0; k < 20 && s < 4; k++) {
+        const a = q.epsilonGreedy(String(s), acts, 0.3);
+        const s2 = Math.max(0, Math.min(4, s + (a === 'R' ? 1 : -1)));
+        q.update(String(s), a, s2 === 4 ? 1 : 0, s2 === 4 ? null : String(s2), acts);
+        s = s2;
+      }
+    }
+    const qOk = [0, 1, 2, 3].every((s) => q.best(String(s), acts) === 'R') && q.get('3', 'R') > q.get('0', 'R');
+    const qRestored = QTable.fromJSON(JSON.parse(JSON.stringify(q.toJSON())));
+    const qRoundTripOk = qRestored.best('2', acts) === 'R';
+
+    // 2. FP-Growth textbook verification: {f,c,a,m} support=3, rule m -> c confidence=1
+    const tx = [
+      ['f', 'a', 'c', 'd', 'g', 'i', 'm', 'p'],
+      ['a', 'b', 'c', 'f', 'l', 'm', 'o'],
+      ['b', 'f', 'h', 'j', 'o'],
+      ['b', 'c', 'k', 's', 'p'],
+      ['a', 'f', 'c', 'e', 'l', 'p', 'm', 'n'],
+    ];
+    const freq = fpGrowth(tx, 3);
+    const keyOf = (s) => [...s.items].sort().join('');
+    const fpOk =
+      freq.some((s) => keyOf(s) === 'acfm' && s.support === 3) &&
+      freq.some((s) => keyOf(s) === 'cp' && s.support === 3) &&
+      !freq.some((s) => keyOf(s) === 'bf');
+    const mined = mineAssociationRules(freq, 1);
+    const rulesOk = mined.some((r) => r.then === 'c' && r.if.join('') === 'm');
+
+    // 3. Distributional reading + gossip + whoCanSay
+    const reader = new SwarmReadingLearner(6);
+    const rep = reader.ingestText(
+      'unit aligns north bond\nunit aligns south bond\nagent orbits bright core\nagent orbits dark core',
+      'donor-corpus'
+    );
+    const canSay = reader.whoCanSay('unit aligns east bond');
+
+    const passed = qOk && qRoundTripOk && fpOk && rulesOk && rep.understood >= 0.75 && canSay.canSay;
+    return {
+      passed,
+      metrics: {
+        qVal3R: Number(q.get('3', 'R').toFixed(3)),
+        fpItemsets: freq.length,
+        understoodPct: Math.round(rep.understood * 100),
+        recognizingUnits: canSay.matchingUnits.length,
+      },
+      detail: `Q-Table converged on corridor, FP-Growth found {a,c,f,m}=3 & m->c (conf=1), AUTOLING reader understood ${Math.round(rep.understood * 100)}% & recognized novel query across ${canSay.matchingUnits.length} units.`,
+    };
+  });
+
+  // TEST 45: Extracted Synthia Unique Swarm Primitives (NAND ATO, Ternary, 3-2-1, MorphMatter, BHANTUGH, Beings, StateSpace)
+  runCase('T45', 'Extracted Synthia swarm primitives (Ternary, 3-2-1, MorphMatter, BHANTUGH, Beings)', () => {
+    const a = toBitArray(0b101100, 6);
+    const b = toBitArray(0b110101, 6);
+    const xorOk = xorFromNand(a, b).join('') === '011001';
+    const xnorOk = xnorFromNand(a, b).join('') === '100110';
+    const foldOk = atoFold([a, b]).length === 6;
+
+    const tern = stepTernarySwarm(0b111111, 0b000000, 0, 0.7, -1);
+    const chargeOk = chargeOfHexagramLine(0b111111, 1) === 1 && chargeOfHexagramLine(0b000000, 1) === -1 && meetCharge(1, -1) === -1;
+
+    const cl = clusterHexagram321(0b101010);
+    const clOk = cl.pairs.length === 3 && cl.emergentTrigramBits >= 0 && cl.emergentTrigramBits <= 7;
+
+    const gathered = stepMorphGather([
+      { x: 0, y: 0, theta: 0 },
+      { x: 0.12, y: 0, theta: Math.PI },
+      { x: 0.3, y: 0.2, theta: 0.5 },
+    ]);
+    const ising = stepBistableMatter([1, -1, 1, -1, 1, -1], [0.5, -0.5, 0.5, -0.5, 0.5, -0.5], { J: 0.8, T: 0.4, seed: 9 });
+    const bh = encodeBhantughChar('S');
+    const contact = stepContact1965Community(['R1', 'R2', 'R3'], 10, 1965);
+    const allo = stepAllostasis(0.2, 0.6, 20);
+    const circ = processCircadianC(17 * 60, 0);
+    const sleepS = stepBorbelySleep(0.4, true, 60);
+    const beliefs = Object.create(null);
+    noteTheoryOfMindPerception(beliefs, 'u1', 'Unit1', 'G1', 1);
+    const surprise = noteTheoryOfMindPerception(beliefs, 'u1', 'Unit1', 'G2', 2);
+
+    const ns = new SemanticStateSpace();
+    ns.addWord('heaven', { gate: 1, dim: 'D1' });
+    ns.addWord('earth', { gate: 2, dim: 'D2' });
+    ns.bond('heaven', 'earth', colourRelation(1, 1) === 'resonance');
+    const touched = ns.propagateActivation('heaven', 1);
+
+    const passed =
+      xorOk &&
+      xnorOk &&
+      foldOk &&
+      chargeOk &&
+      tern.nextBits >= 0 &&
+      clOk &&
+      gathered.sightings >= 1 &&
+      ising.bits6 >= 0 &&
+      bh.opcode === 'spiral' &&
+      colourRelation(1, 4) === 'transference' &&
+      contact.exchanges > 0 &&
+      allo.load > 0.2 &&
+      circ === 1 &&
+      sleepS < 0.4 &&
+      dunbarLayerForAffinity(0.9) === 'intimate' &&
+      surprise !== null &&
+      touched === 2;
+
+    return {
+      passed,
+      metrics: {
+        bhOpcode: bh.opcode,
+        gatherSightings: gathered.sightings,
+        contactExchanges: contact.exchanges,
+        stateSpaceTouched: touched,
+      },
+      detail: `Verified NAND ATO, Ternary charge, 3-2-1 Lo Shu, MorphMatter (sightings=${gathered.sightings}), BHANTUGH (${bh.opcode}), Contact 1965, Allostasis/Sleep/Dunbar/ToM, and Nucleotide StateSpace.`,
+    };
+  });
+
+  // TEST 46: Browser-Ready Direct TinyLlama/Qwen Links & Donor Blueprints Live A/B Execution
+  runCase('T46', 'Browser-ready TinyLlama/Qwen direct download links & Synthia donor A/B trials', () => {
+    const browserModels = OPEN_WEIGHT_MODELS.filter((m) => m.browserReady);
+    const linksOk =
+      browserModels.some((m) => m.family === 'TinyLlama') &&
+      browserModels.some((m) => m.family === 'Qwen') &&
+      browserModels.every(
+        (m) =>
+          Array.isArray(m.directLinks) &&
+          m.directLinks.length >= 2 &&
+          m.directLinks.every((l) => l.url.startsWith('https://huggingface.co/'))
+      );
+
+    const donorBps = STARTER_STORE_BLUEPRINTS.filter((b) => b.id.startsWith('bp-donor-'));
+    const exp = runABExperiment(donorBps[0], donorBps[2], { ticks: 50, seeds: 2 });
+    const ingestDemo = runNonNeuralIngestAndLearn(
+      'swarm learns pattern alpha\nswarm learns pattern beta\nunit bonds alpha resonance\nunit bonds beta resonance',
+      { sourceLabel: 'test-ingest', episodes: 40 }
+    );
+
+    const passed =
+      linksOk &&
+      donorBps.length === 5 &&
+      exp.trialA.metrics.totalMoves === 100 &&
+      exp.trialB.metrics.totalMoves === 100 &&
+      exp.trialA.metrics.memoryMetric > 0 &&
+      ingestDemo.qLearning.qEntriesCount > 0;
+
+    return {
+      passed,
+      metrics: {
+        browserWeightModels: browserModels.length,
+        donorBlueprints: donorBps.length,
+        donorAMemory: exp.trialA.metrics.memoryMetric,
+        donorBMemory: exp.trialB.metrics.memoryMetric,
+      },
+      detail: `Verified ${browserModels.length} browser-ready TinyLlama/Qwen weight links and executed real A/B trials across ${donorBps.length} Synthia donor blueprints.`,
     };
   });
 

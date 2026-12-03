@@ -54,6 +54,7 @@ import {
   transformEntireHouse,
 } from '../engine/kleinPrimitives.js';
 import { MessySimulationEngine } from '../engine/messyEngine.js';
+import { HelpTip } from './HelpTip';
 
 type CalcTab = 'register' | 'maya' | 'chains' | 'benchmarks' | 'multimodal' | 'klein-messy';
 
@@ -473,14 +474,14 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#07090E] text-slate-200 overflow-hidden">
       {/* Sub-navigation bar */}
-      <div className="shrink-0 border-b border-slate-800/90 bg-[#090C13] px-4 py-2 flex items-center justify-between gap-4 overflow-x-auto">
-        <div className="flex items-center gap-1.5">
+      <div className="shrink-0 border-b border-slate-800/90 bg-[#090C13] px-3 sm:px-4 py-2 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto mobile-scroll-x max-w-full">
           {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3 py-1.5 text-xs rounded flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1.5 text-xs rounded flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 tab === t.id
                   ? 'bg-slate-800 text-amber-300 font-medium'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
@@ -490,6 +491,11 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
               <span>{t.label}</span>
             </button>
           ))}
+          <HelpTip
+            title="What is the Semantic Calculator?"
+            body="This is the math engine under the hood of HexaSwarm. Each tab lets you poke at one part of the math directly — 6-bit DNA coordinates, Maya calendar math, causal chains, speed benchmarks, sound/color/line outputs, and Klein rule-learning."
+            tryThis="Tap any tab and tap any ? icon to see what that box actually does in plain English."
+          />
         </div>
 
         <div className="hidden xl:flex items-center gap-2 font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
@@ -500,18 +506,23 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
       </div>
 
       {/* Main Scrollable Workspace */}
-      <div className="flex-1 min-h-0 overflow-y-auto lab-scroll p-4 lg:p-6">
+      <div className="flex-1 min-h-0 overflow-y-auto lab-scroll p-3 sm:p-4 lg:p-6">
         <div className="max-w-6xl mx-auto space-y-5">
           {/* TAB 1: REGISTER, DUAL DECOMPOSITIONS & 64^6 HIERARCHICAL ADDRESS */}
           {tab === 'register' && (
             <>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 {/* Left: 6-Hexagram BigInt Hierarchical Coordinate */}
-                <div className="lg:col-span-7 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-4">
+                <div className="lg:col-span-7 rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
                     <div>
-                      <h2 className="font-display text-sm font-semibold text-slate-100">
-                        Hierarchical 6-Hexagram Coordinate (36 BigInt Bits)
+                      <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                        <span>Hierarchical 6-Hexagram Coordinate</span>
+                        <HelpTip
+                          title="6-Hexagram Coordinate (64⁶ Address)"
+                          body="Think of this like a 6-part zip code for swarm states. Each of the 6 levels holds a 6-bit pattern (0–63), giving 68.7 billion possible addresses with almost zero memory."
+                          tryThis="Tap any Level box (Level 0–5), then flip the 0/1 bits right below it."
+                        />
                       </h2>
                       <p className="text-[11px] text-slate-400">
                         Direct O(depth) coordinate resolution over 64⁶ = 68,719,476,736 states without enumeration.
@@ -633,10 +644,14 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
 
                 {/* Right: Dimension-Specific Orders, Reading vs Birth Orders & Reverse Recognition */}
                 <div className="lg:col-span-5 space-y-4">
-                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                      <h3 className="font-display text-xs font-semibold text-slate-100">
-                        Dimension-Specific Orders & Universal 64
+                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                      <h3 className="font-display text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                        <span>Dimension-Specific Orders & Universal 64</span>
+                        <HelpTip
+                          title="5 Dimension Views (D1–D5)"
+                          body="The exact same 6-bit pattern gets read in 5 different ways at once: King Wen order (D1), Mawangdui groups (D2), Fu Xi binary (D3), Symmetry chain (D4), and Commentary (D5)."
+                        />
                       </h3>
                       <span className="font-mono text-[10px] text-slate-400">
                         Reading: {READING_ORDER.join('→')}
@@ -685,12 +700,16 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                   </div>
 
                   {/* Reverse Recognition (Many-to-One Ambiguity Preserved) */}
-                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-display text-xs font-semibold text-slate-100">
-                        Reverse Recognition (Ambiguity Preserved)
+                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                        <span>Reverse Recognition</span>
+                        <HelpTip
+                          title="Reverse Recognition"
+                          body="Works backwards: instead of starting from a 6-bit code, tell it what clues you observed (like '3 Yang lines') and it lists EVERY hexagram that could match instead of guessing just one."
+                        />
                       </h3>
-                      <span className="font-mono text-[11px] tabular-nums text-amber-300">
+                      <span className="font-mono text-[11px] tabular-nums text-amber-300 shrink-0">
                         {reverseResult.candidateCount} candidates
                       </span>
                     </div>
@@ -741,11 +760,16 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
           {/* TAB 2: MAYA VIGESIMAL ARITHMETIC, LONG COUNT & TZOLK'IN CRT JUMP */}
           {tab === 'maya' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div className="lg:col-span-7 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+              <div className="lg:col-span-7 rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
                   <div>
-                    <h2 className="font-display text-sm font-semibold text-slate-100">
-                      Native Maya Vigesimal & Long Count Calculator
+                    <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                      <span>Native Maya Vigesimal & Long Count Calculator</span>
+                      <HelpTip
+                        title="Maya Math & Calendar Clock"
+                        body="HexaSwarm uses real Maya base-20 dot-and-bar counting (and the 260-day Tzolk'in cycle) as its rhythm clock so swarm motion doesn't get stuck in boring loops."
+                        tryThis="Type a number and tap 'Add Vigesimal', or pick a Tzolk'in date below and tap 'Direct Jump'."
+                      />
                     </h2>
                     <p className="text-[11px] text-slate-400">
                       Dot = 1 (•) · Bar = 5 (━) · Shell = 0 (◎) · Pure base-20 distinct from 18-uinal Tun Long Count.
@@ -804,9 +828,13 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
 
                 {/* Direct O(1) Chinese Remainder Theorem Tzolk'in Jump */}
                 <div className="rounded border border-slate-800/80 bg-[#07090E] p-3 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-200">
-                      Direct CRT Tzolk’in Jump: Δ = (40·δ13 + 221·δ20) mod 260
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-slate-200 inline-flex items-center gap-1">
+                      <span>Direct CRT Tzolk’in Jump</span>
+                      <HelpTip
+                        title="Instant Tzolk'in Jump"
+                        body="Uses a math shortcut (Chinese Remainder Theorem) to jump straight to any 13×20 calendar day in 1 calculation instead of counting day by day."
+                      />
                     </span>
                     <span className="font-mono text-amber-300">
                       Current: {state.maya.tzolkin.traditionalLabel} (c13={state.maya.tzolkin.c13}, c20={state.maya.tzolkin.c20})
@@ -851,9 +879,13 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
 
               {/* Right: Venus 584-day & Dresden Eclipse 11,960-day Tables */}
               <div className="lg:col-span-5 space-y-4">
-                <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2 font-mono text-xs tabular-nums">
-                  <h3 className="font-display text-xs font-semibold text-slate-100">
-                    Venus Synodic Table (584d = 236+90+8+250)
+                <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-2 font-mono text-xs tabular-nums">
+                  <h3 className="font-display text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Venus Synodic Table (584d)</span>
+                    <HelpTip
+                      title="Venus 584-Day Cycle"
+                      body="Tracks where the current day sits in the Maya 584-day Venus cycle (Morning Star, Hidden, Evening Star) — another long rhythm wave available to swarms."
+                    />
                   </h3>
                   <div className="flex justify-between text-slate-400">
                     <span>Active Station</span>
@@ -874,9 +906,13 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                   </p>
                 </div>
 
-                <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2 font-mono text-xs tabular-nums">
-                  <h3 className="font-display text-xs font-semibold text-slate-100">
-                    Dresden Eclipse Table (405 Moons = 11,960d)
+                <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-2 font-mono text-xs tabular-nums">
+                  <h3 className="font-display text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Dresden Eclipse Table (11,960d)</span>
+                    <HelpTip
+                      title="Dresden Eclipse Table"
+                      body="Computes the 405-moon Maya eclipse warning calendar for the active day counter."
+                    />
                   </h3>
                   <div className="flex justify-between text-slate-400">
                     <span>Day in Table (46 × 260)</span>
@@ -901,10 +937,15 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
           {tab === 'chains' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Left: Meeting of Causal Chains & Dual Knowing Records */}
-              <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-3.5">
-                <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                  <h2 className="font-display text-sm font-semibold text-slate-100">
-                    Trace-Back Selection & Occupied/Completed Memory
+              <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                  <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Trace-Back Selection & Memory</span>
+                    <HelpTip
+                      title="Trace-Back & Promise Binding"
+                      body="Tests what happens when two swarm units bump into each other. They only link up if one makes an offer (+b) that the other accepts (-b) AND both have a real history trail (provenance)."
+                      tryThis="Tap 'Meet Chains' with Compatible Encounter selected, then try 'No Provenance' to see it safely refuse."
+                    />
                   </h2>
                   <div className="flex gap-1 text-[11px]">
                     {[
@@ -1023,10 +1064,15 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
               </div>
 
               {/* Right: Mark Burgess Structural Semantic Reading */}
-              <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                  <h2 className="font-display text-sm font-semibold text-slate-100">
-                    Structural Semantic Reader (Burgess Defs 13–21)
+              <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                  <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Structural Semantic Reader</span>
+                    <HelpTip
+                      title="Structural Semantic Reader"
+                      body="Breaks any sentences you type into a graph of connected ideas (clauses, tokens, and repeated concepts) — without using an LLM."
+                      tryThis="Edit the sentences in the box and watch the counts update live."
+                    />
                   </h2>
                   <label className="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer">
                     <input
@@ -1034,7 +1080,7 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                       checked={capSensitive}
                       onChange={(e) => setCapSensitive(e.target.checked)}
                     />
-                    <span>Cap-Sensitive (Exp., not Burgess)</span>
+                    <span>Cap-Sensitive (Exp.)</span>
                   </label>
                 </div>
 
@@ -1075,10 +1121,15 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
           {/* TAB 4: RETURN HOLD & NATIVE-SCALE BENCHMARKS */}
           {tab === 'benchmarks' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-[#0B0F17] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4">
                 <div>
-                  <h2 className="font-display text-sm font-semibold text-slate-100">
-                    Executable Empirical Benchmarks (10 Seeds × 2,000 Moves & 64⁶ Native vs. Flat)
+                  <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Executable Empirical Benchmarks</span>
+                    <HelpTip
+                      title="Speed & Anti-Loop Benchmarks"
+                      body="Runs 20,000 real simulated moves right on your device to prove two things: (1) damping cuts down repetitive back-and-forth jitter, and (2) the 64⁶ BigInt math handles billions of states using just a few dozen bytes of RAM."
+                      tryThis="Tap 'Run Benchmarks Now' to run a live stress test on your phone or computer."
+                    />
                   </h2>
                   <p className="text-[11px] text-slate-400">
                     Measures actual execution in your browser — comparing No Damping, Fixed, Tzolk’in w/(1+r), and Experimental Bar-and-Dot Hold.
@@ -1167,9 +1218,16 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 {/* Tone Projection + Web Audio */}
-                <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-xs font-semibold text-slate-100">Tone (Acoustic)</h3>
+                <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-xs font-semibold text-slate-100 flex items-center gap-1">
+                      <span>Tone (Acoustic)</span>
+                      <HelpTip
+                        title="Sound Projection"
+                        body="Turns the current 6-bit pattern into a real musical frequency, waveform, and beat you can hear with Web Audio."
+                        tryThis="Tap 'Play Tone', slide Tone Channel, and tap again."
+                      />
+                    </h3>
                     <button
                       type="button"
                       onClick={handlePlayTone}
@@ -1208,9 +1266,13 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                 </div>
 
                 {/* Color Projection (Offered +b vs Reception -b -> Realized R) */}
-                <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5">
-                  <h3 className="font-display text-xs font-semibold text-slate-100">
-                    Color (Offered +b · Reception -b · Realized R)
+                <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-2.5">
+                  <h3 className="font-display text-xs font-semibold text-slate-100 flex items-center gap-1">
+                    <span>Color (Offer +b · Accept -b · Realized R)</span>
+                    <HelpTip
+                      title="Color Mixing by Observer"
+                      body="Shows how color isn't fixed: the sender offers a color (+b), the viewer's filter receives it (-b), and Realized R is the final color you actually see."
+                    />
                   </h3>
                   <div className="grid grid-cols-3 gap-2 font-mono text-[10px]">
                     <div>
@@ -1243,12 +1305,16 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                 </div>
 
                 {/* Line Chain Regenerated Geometry + Native Delta Video Frame */}
-                <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-xs font-semibold text-slate-100">
-                      Line Topology & Native-Delta Frame
+                <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-xs font-semibold text-slate-100 flex items-center gap-1">
+                      <span>Line Topology & Delta Frame</span>
+                      <HelpTip
+                        title="Line Shape & Delta Frames"
+                        body="Draws the 6-bit DNA as a 2D line shape and tests 'delta updates' — moving an object only updates its position without wasting work redrawing its color or shape."
+                      />
                     </h3>
-                    <span className="font-mono text-[10px] text-slate-400">
+                    <span className="font-mono text-[10px] text-slate-400 shrink-0">
                       {multimodal.line.edgeCount} edges · {multimodal.line.closedBoundary ? 'Closed' : 'Open'}
                     </span>
                   </div>
@@ -1269,16 +1335,16 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleStepDeltaFrame(false)}
-                      className="flex-1 py-1 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                      className="flex-1 py-1.5 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
                     >
-                      Move Only (Persist Color/Line)
+                      Move Only
                     </button>
                     <button
                       type="button"
                       onClick={() => handleStepDeltaFrame(true)}
-                      className="flex-1 py-1 rounded border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
+                      className="flex-1 py-1.5 rounded border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
                     >
-                      Flip 1 Bit (Local Delta)
+                      Flip 1 Bit (Delta)
                     </button>
                   </div>
                   <div className="font-mono text-[10px] text-slate-400">
@@ -1288,10 +1354,14 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
               </div>
 
               {/* Formal Unresolved Research Register (Section 23) & Workspace Audit */}
-              <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-3">
+              <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-                  <h3 className="font-display text-sm font-semibold text-slate-100">
-                    Formal Unresolved Research Register ({UNRESOLVED_RESEARCH_REGISTER.length} Items) & Source Provenance
+                  <h3 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Open Research Register ({UNRESOLVED_RESEARCH_REGISTER.length} Items)</span>
+                    <HelpTip
+                      title="Open Research Register"
+                      body="A transparency checklist of open math/theory questions that aren't pretending to be solved yet, plus the original academic papers this app's mechanics come from."
+                    />
                   </h3>
                   <span className="font-mono text-[10px] text-slate-400">
                     Audit: {WORKSPACE_AUDIT_NOTE.auditDate}
@@ -1330,14 +1400,19 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
               {/* Row 1: 4-Way Compositional Distinction + Eight-House I Ching ATO Algebra */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 {/* 4-Way Compositional Engine */}
-                <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-3">
+                <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
                     <div>
-                      <h2 className="font-display text-sm font-semibold text-slate-100">
-                        4-Way Compositional Modes (Active Register {state.activeBits.toString(2).padStart(6, '0')})
+                      <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                        <span>4-Way Compositional Modes</span>
+                        <HelpTip
+                          title="4 Ways to Remix a Pattern"
+                          body="Separates 4 distinct actions: Reproduction (exact copy), Paraphrasing (same structure, different surface style), Transformation (flip selected bits), and Novel Composition (blend two transforms into something brand-new)."
+                          tryThis="Tap the 4 mode buttons below and watch the color, sound, and bits shift."
+                        />
                       </h2>
                       <p className="text-[11px] text-slate-400">
-                        Strictly separates Reproduction, Paraphrasing, Transformation, and Novel Composition.
+                        Active Register {state.activeBits.toString(2).padStart(6, '0')} — separates copy, paraphrase, transform, and novel blend.
                       </p>
                     </div>
                     <button
@@ -1413,11 +1488,15 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                 </div>
 
                 {/* Klein 1983 Eight-House I Ching ATO Algebra */}
-                <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
                     <div>
-                      <h2 className="font-display text-sm font-semibold text-slate-100">
-                        Klein (1983) Eight-House I Ching ATO Matrix
+                      <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                        <span>Eight-House I Ching ATO Matrix</span>
+                        <HelpTip
+                          title="Eight-House ATO Matrix"
+                          body="The 64 hexagrams split neatly into 8 families ('Houses') of 8 rows each. Pick any two Houses and this computes the single 6-bit mask α that converts every row of the first family into the second."
+                        />
                       </h2>
                       <p className="text-[11px] text-slate-400">
                         One strong-equivalence operator α maps all 8 rows of Source House to Target House.
@@ -1468,11 +1547,16 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
               {/* Row 2: MESSY Runtime Meta-Compiler & Private Sub-Universes + AUTOLING + Diachronic Drift */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 {/* MESSY TR #272 Private Sub-Universes & Runtime Meta-Compiler */}
-                <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                <div className="lg:col-span-6 rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
                     <div>
-                      <h3 className="font-display text-sm font-semibold text-slate-100">
-                        MESSY (TR #272) Runtime Meta-Compiler & Private Sub-Universes
+                      <h3 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                        <span>MESSY Meta-Compiler & Private Sub-Universes</span>
+                        <HelpTip
+                          title="MESSY Agents & Private Worlds"
+                          body="Each agent only knows what's in its own private memory — Agent-A feels 'strain', Agent-B doesn't. Step 1 turns a rule into live code, Step 2 runs a tick so only Agent-A reacts, and Step 3 lets A tell B so B reacts next."
+                          tryThis="Tap buttons 1 → 2 → 3 → 2 in order to watch the message travel from Agent-A to Agent-B."
+                        />
                       </h3>
                       <p className="text-[11px] text-slate-400">
                         Triples compile into live executable rules; agents act strictly on their private sub-universe.
@@ -1508,7 +1592,7 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                     <button
                       type="button"
                       onClick={handleMessyReset}
-                      className="px-2 py-1.5 rounded border border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded border border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer"
                     >
                       Reset
                     </button>
@@ -1518,7 +1602,7 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                     {messyLog}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 font-mono text-[10px] tabular-nums">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[10px] tabular-nums">
                     {['AGENT-A', 'AGENT-B'].map((aid) => {
                       const ag = messyRef.current!.agents.get(aid);
                       const sum = ag.subUniverse.summarize();
@@ -1543,10 +1627,14 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
 
                 {/* Klein 1968 AUTOLING + Diseminer & Klein 1966 Diachronic Drift */}
                 <div className="lg:col-span-6 space-y-4">
-                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                      <h3 className="font-display text-xs font-semibold text-slate-100">
-                        Klein (1968) AUTOLING Informant Loop & Diseminer
+                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                      <h3 className="font-display text-xs font-semibold text-slate-100 flex items-center gap-1">
+                        <span>AUTOLING Informant Loop & Diseminer</span>
+                        <HelpTip
+                          title="AUTOLING Teacher Feedback"
+                          body="Classic non-neural grammar learning! The system guesses a language rule from examples; tap YES to confirm it or NO to force it to throw the rule out and try again."
+                        />
                       </h3>
                       <span className="font-mono text-[10px] text-slate-400 tabular-nums">
                         Recycles: {autolingRef.current!.recycleCount} · Active Rules: {autolingRef.current!.rules.size}
@@ -1570,16 +1658,21 @@ export const SemanticCalculatorView: React.FC<SemanticCalculatorViewProps> = ({
                       >
                         Informant NO (Recycle)
                       </button>
-                      <span className="ml-auto font-mono text-[10px] text-slate-400">
+                      <span className="sm:ml-auto font-mono text-[10px] text-slate-400">
                         Diseminer cos(water, fire) = {diseminerRef.current!.similarity('water', 'fire')}
                       </span>
                     </div>
                   </div>
 
-                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                      <h3 className="font-display text-xs font-semibold text-slate-100">
-                        Klein (1966) Multi-Agent Diachronic Rule Drift
+                  <div className="rounded border border-slate-800 bg-[#0B0F17] p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                      <h3 className="font-display text-xs font-semibold text-slate-100 flex items-center gap-1">
+                        <span>Multi-Agent Diachronic Rule Drift</span>
+                        <HelpTip
+                          title="Generational Rule Drift"
+                          body="Simulates how rules naturally shift over generations when agents copy and tweak each other — like how accents and slang evolve over time."
+                          tryThis="Tap 'Step Generation' a few times and watch the rule percentages drift."
+                        />
                       </h3>
                       <button
                         type="button"

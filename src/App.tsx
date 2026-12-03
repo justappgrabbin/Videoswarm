@@ -53,6 +53,7 @@ import { MemoryDrawer } from './components/MemoryDrawer';
 import { SemanticCalculatorView } from './components/SemanticCalculatorView';
 import { DualSwarmWorkspace } from './components/DualSwarmWorkspace';
 import { SwarmFactoryLabView } from './components/SwarmFactoryLabView';
+import { AppGuideButton, HelpTip } from './components/HelpTip';
 
 const FEATURED_HEXAGRAMS = [1, 2, 11, 12, 24, 29, 30, 42, 49, 51, 61, 63, 64];
 
@@ -858,21 +859,21 @@ export default function App() {
   const isSemanticCalc = videoMode === 'semantic-calc';
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col bg-[#07090E] text-slate-100 overflow-x-hidden lg:overflow-hidden">
-      {/* Top Bar: Strict 3-Zone Contract (Wordmark — Single-Line View Mode Links — 1 Primary Action) */}
-      <header className="h-14 shrink-0 border-b border-slate-800/90 bg-[#090C13] px-5 flex items-center justify-between gap-6">
+    <div className="min-h-[100dvh] lg:h-[100dvh] flex flex-col bg-[#07090E] text-slate-100 overflow-x-hidden lg:overflow-hidden">
+      {/* Top Bar: Mobile-Friendly 3-Zone Contract */}
+      <header className="h-14 shrink-0 border-b border-slate-800/90 bg-[#090C13] px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-5">
         <a
           href="#stage"
           onClick={(e) => {
             e.preventDefault();
             setVideoMode('dual-swarm');
           }}
-          className="font-display text-lg font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
+          className="font-display text-base sm:text-lg font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
         >
           HexaSwarm
         </a>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm" aria-label="Synthesis view modes">
+        <nav className="hidden md:flex items-center gap-4 lg:gap-6 text-sm overflow-x-auto mobile-scroll-x" aria-label="Synthesis view modes">
           {VIDEO_MODES.map((m) => {
             const active = videoMode === m.id;
             return (
@@ -892,12 +893,13 @@ export default function App() {
           })}
         </nav>
 
-        <div className="shrink-0 flex items-center gap-2">
+        <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+          <AppGuideButton />
           {!isDualSwarm && !isSemanticCalc && !isFactoryLab && (
             <button
               type="button"
               onClick={handleCapturePhoto}
-              className="px-3 py-2 text-xs font-medium rounded border border-slate-700 hover:bg-slate-800 text-slate-200 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 sm:px-3 py-2 text-xs font-medium rounded border border-slate-700 hover:bg-slate-800 text-slate-200 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               title="Save current canvas frame as PNG photo"
             >
               <Camera className="w-3.5 h-3.5" />
@@ -907,39 +909,40 @@ export default function App() {
           <button
             type="button"
             onClick={handleToggleRecord}
-            className={`px-4 py-2 text-xs font-medium rounded transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3 sm:px-4 py-2 text-xs font-medium rounded transition-colors flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
               isRecording
                 ? 'bg-rose-600 text-white hover:bg-rose-500'
                 : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
             }`}
           >
             {isRecording ? <Square className="w-3.5 h-3.5 fill-current" /> : <Circle className="w-3.5 h-3.5 fill-current" />}
-            <span>{isRecording ? 'Stop Recording' : 'Record Video'}</span>
+            <span>{isRecording ? 'Stop' : 'Record'}</span>
           </button>
         </div>
       </header>
+
+      {/* Unified Mobile View Mode Strip (touch-scrollable across all screens < md) */}
+      <div className="md:hidden px-3 py-2 border-b border-slate-800/80 bg-[#0B0F17] flex items-center gap-1.5 overflow-x-auto mobile-scroll-x shrink-0">
+        {VIDEO_MODES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => setVideoMode(m.id)}
+            className={`px-3 py-1.5 text-xs rounded whitespace-nowrap shrink-0 cursor-pointer ${
+              videoMode === m.id
+                ? 'bg-slate-800 text-amber-300 font-medium border border-amber-500/40'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
 
       {/* Main Asymmetric Split Console */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
         {isDualSwarm || isSemanticCalc || isFactoryLab ? (
           <div className="flex-1 min-h-0 flex flex-col w-full">
-            {/* Mobile View Mode Bar */}
-            <div className="md:hidden p-3 border-b border-slate-800/80 bg-[#0B0F17] flex items-center gap-1.5 overflow-x-auto shrink-0">
-              {VIDEO_MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setVideoMode(m.id)}
-                  className={`px-3 py-1.5 text-xs rounded whitespace-nowrap shrink-0 cursor-pointer ${
-                    videoMode === m.id
-                      ? 'bg-slate-800 text-amber-300 font-medium'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               {isDualSwarm ? (
                 <DualSwarmWorkspace />
@@ -958,26 +961,8 @@ export default function App() {
           </div>
         ) : (
         <>
-        {/* Left Control & 5-Dimension Deck */}
-        <aside className="w-full lg:w-[316px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-[#0B0F17] flex flex-col overflow-y-auto lab-scroll">
-          {/* Mobile View Mode Bar */}
-          <div className="md:hidden p-3 border-b border-slate-800/80 flex items-center gap-1.5 overflow-x-auto">
-            {VIDEO_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setVideoMode(m.id)}
-                className={`px-3 py-1.5 text-xs rounded whitespace-nowrap shrink-0 cursor-pointer ${
-                  videoMode === m.id
-                    ? 'bg-slate-800 text-amber-300 font-medium'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-
+        {/* Left Control & 5-Dimension Deck (shows below live stage on mobile so visual appears first!) */}
+        <aside className="order-2 lg:order-1 w-full lg:w-[316px] shrink-0 border-t lg:border-t-0 lg:border-r border-slate-800/90 bg-[#0B0F17] flex flex-col lg:overflow-y-auto lab-scroll">
           {isMorph3D ? (
             <>
               {/* 3D Playback & Seed Controls */}
@@ -1013,7 +998,14 @@ export default function App() {
 
                 {/* Rule-Seeded Developmental Targets */}
                 <div>
-                  <div className="text-[11px] text-slate-400 mb-1.5">Rule-Seeded Developmental Target</div>
+                  <div className="flex items-center gap-1 text-[11px] text-slate-400 mb-1.5">
+                    <span>Rule-Seeded Developmental Target</span>
+                    <HelpTip
+                      title="3D Developmental Target"
+                      body="Pick the overall 3D body plan your swarm tries to grow into (like a branching plant, figure, or sculpted vessel). The swarm grows it step-by-step from a single seed cell."
+                      tryThis="Tap Seed above to shrink it back to 1 cell and watch it grow live."
+                    />
+                  </div>
                   <div className="space-y-1.5">
                     {MORPH_TARGET_LIST.map((tid) => {
                       const t = MORPH_TARGETS[tid];
@@ -1044,7 +1036,13 @@ export default function App() {
               {/* Surface Shading, Adaptive LOD & Compositional GP RGB */}
               <div className="p-4 border-b border-slate-800/80 space-y-3">
                 <div>
-                  <div className="text-[11px] text-slate-400 mb-1.5">3D Surface Shading</div>
+                  <div className="flex items-center gap-1 text-[11px] text-slate-400 mb-1.5">
+                    <span>3D Surface Shading</span>
+                    <HelpTip
+                      title="3D Surface Shading"
+                      body="Changes how the 3D swarm sculpture looks — realistic studio lighting (PBR), graphic Stylized, translucent Glass, or wireframe Topology."
+                    />
+                  </div>
                   <div className="grid grid-cols-4 gap-1 p-1 bg-[#07090E] border border-slate-800/80 rounded">
                     {VISUAL_STYLES.map((st) => (
                       <button
@@ -1065,7 +1063,13 @@ export default function App() {
 
                 <div>
                   <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-                    <span>Adaptive Surface LOD</span>
+                    <span className="flex items-center gap-1">
+                      <span>Adaptive Surface LOD</span>
+                      <HelpTip
+                        title="Surface Detail (LOD)"
+                        body="Controls how smooth vs. fast the 3D mesh is. Use Low or Medium on phones for buttery smooth performance, or High for extra-crisp curves."
+                      />
+                    </span>
                     <span className="font-mono tabular-nums text-slate-500">
                       {meshStats.extractMs.toFixed(1)}ms
                     </span>
@@ -1090,7 +1094,14 @@ export default function App() {
 
                 <div>
                   <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-                    <span>Generative Color Source</span>
+                    <span className="flex items-center gap-1">
+                      <span>Generative Color Source</span>
+                      <HelpTip
+                        title="Generative Color Source"
+                        body="Chooses how colors are painted onto the 3D swarm: GP Trees evolve math-formula pigments, Ref-Guided matches a swatch or uploaded photo, and Dim Inspect color-codes each dimension."
+                        tryThis="Tap Mutate GP to evolve brand new organic colors instantly."
+                      />
+                    </span>
                     <button
                       type="button"
                       onClick={() => handleMorphMutateColor(null)}
@@ -1164,8 +1175,12 @@ export default function App() {
               {/* 4 Contributing Dimensions -> Emergent Space (D5) */}
               <div className="p-4 border-b border-slate-800/80 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h2 className="font-display text-xs font-semibold text-slate-200">
-                    4 Contributing Dimensions
+                  <h2 className="font-display text-xs font-semibold text-slate-200 flex items-center gap-1">
+                    <span>4 Contributing Dimensions</span>
+                    <HelpTip
+                      title="4 Dimensions → Emergent Space"
+                      body="These 4 sliders control how strongly Movement, Evolution, Being, and Design shape the 3D form. The 5th dimension (Space) isn't set manually — it emerges from how the first 4 balance together."
+                    />
                   </h2>
                   <span className="font-mono text-[11px] tabular-nums text-amber-200">
                     D5◈ {Math.round((morphUiState.metrics.emergentSpaceCoherence || 0) * 100)}%
@@ -1333,8 +1348,12 @@ export default function App() {
 
               {/* Structural Repair, Level 1 Dual Memory & Executable Acceptance Tests */}
               <div className="p-4 space-y-2">
-                <h2 className="font-display text-xs font-semibold text-slate-200 mb-1">
-                  Memory, Repair & Verification
+                <h2 className="font-display text-xs font-semibold text-slate-200 mb-1 flex items-center gap-1">
+                  <span>Memory, Repair & Verification</span>
+                  <HelpTip
+                    title="Memory, Repair & Tests"
+                    body="Save snapshots of shapes you like into Memory, test how the swarm self-heals after Damage/Repair, export the raw JSON data, or run all 46 built-in math & engine self-tests."
+                  />
                 </h2>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -1388,7 +1407,7 @@ export default function App() {
                   <span>
                     {testReport
                       ? `Acceptance Tests: ${testReport.passedCount}/${testReport.totalCount} Passed`
-                      : 'Run Acceptance Test Suite (43 Tests)'}
+                      : 'Run Acceptance Test Suite (46 Tests)'}
                   </span>
                 </button>
               </div>
@@ -1427,7 +1446,13 @@ export default function App() {
                 </div>
 
                 <div>
-                  <div className="text-[11px] text-slate-400 mb-1.5">Canvas Pointer Action</div>
+                  <div className="flex items-center gap-1 text-[11px] text-slate-400 mb-1.5">
+                    <span>Canvas Pointer Action</span>
+                    <HelpTip
+                      title="Canvas Pointer Action"
+                      body="Pick what happens when you touch or drag on the live video canvas: Wave pushes ripples through units, Probe inspects a unit, Mutate flips bits, and Attract pulls units toward your finger."
+                    />
+                  </div>
                   <div className="grid grid-cols-4 gap-1 p-1 bg-[#07090E] border border-slate-800/80 rounded">
                     {POINTER_TOOLS.map((tool) => (
                       <button
@@ -1450,8 +1475,12 @@ export default function App() {
               {/* Five Dimensions & Perception Lens Matrix */}
               <div className="p-4 border-b border-slate-800/80">
                 <div className="flex items-center justify-between mb-2">
-                  <h2 className="font-display text-xs font-semibold text-slate-200">
-                    Five Dimensions & Perception Lens
+                  <h2 className="font-display text-xs font-semibold text-slate-200 flex items-center gap-1">
+                    <span>Five Dimensions & Perception Lens</span>
+                    <HelpTip
+                      title="5 Dimensions & Lens"
+                      body="Each swarm unit belongs to one of 5 dimensions (Movement, Evolution, Being, Design, Space). Tap any dimension name to filter the whole screen through that single lens, or drag sliders to boost its strength."
+                    />
                   </h2>
                   {lens !== 'ALL' && (
                     <button
@@ -1532,8 +1561,12 @@ export default function App() {
               {/* Symbolic I Ching Field Injection */}
               <div className="p-4 border-b border-slate-800/80">
                 <div className="flex items-center justify-between mb-2">
-                  <h2 className="font-display text-xs font-semibold text-slate-200">
-                    I Ching Symbolic Seed
+                  <h2 className="font-display text-xs font-semibold text-slate-200 flex items-center gap-1">
+                    <span>I Ching Symbolic Seed</span>
+                    <HelpTip
+                      title="I Ching 6-Bit Seed"
+                      body="Every unit's DNA is a 6-bit pattern (1 of 64 hexagrams). Pick one and tap Apply to re-seed the swarm's wave pattern, or tap the shuffle icon for a random seed."
+                    />
                   </h2>
                   <span className="text-[11px] text-slate-400">
                     Target: {lens === 'ALL' ? 'All 5D' : DIMENSIONS[lens].name}
@@ -1576,8 +1609,12 @@ export default function App() {
 
               {/* Spacetime Video Synthesis Parameters */}
               <div className="p-4 space-y-3.5">
-                <h2 className="font-display text-xs font-semibold text-slate-200">
-                  Video Field Parameters
+                <h2 className="font-display text-xs font-semibold text-slate-200 flex items-center gap-1">
+                  <span>Video Field Parameters</span>
+                  <HelpTip
+                    title="Video Field Controls"
+                    body="Persistence controls how long glowing trails linger. Coupling controls how tightly units synchronize. Mutation controls how often bits flip randomly. Units per Dimension sets swarm density."
+                  />
                 </h2>
 
                 <div>
@@ -1656,10 +1693,10 @@ export default function App() {
           )}
         </aside>
 
-        {/* Center Main Stage */}
-        <main id="stage" className="flex-1 min-w-0 flex flex-col bg-[#07090E]">
+        {/* Center Main Stage (appears FIRST on mobile so live visual is immediately visible!) */}
+        <main id="stage" className="order-1 lg:order-2 flex-1 min-w-0 flex flex-col bg-[#07090E] min-h-[300px] h-[48vh] lg:h-auto">
           {/* Stage Utility Strip */}
-          <div className="h-10 shrink-0 border-b border-slate-800/80 bg-[#090C13] px-4 flex items-center justify-between gap-4 text-xs">
+          <div className="h-10 shrink-0 border-b border-slate-800/80 bg-[#090C13] px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-4 text-xs">
             {isMorph3D ? (
               <>
                 <div className="flex items-center gap-2.5 min-w-0">

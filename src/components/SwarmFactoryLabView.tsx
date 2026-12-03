@@ -38,6 +38,13 @@ import {
 import { getHexagramByBits } from '../engine/iching.js';
 import { locateHexagramInHouse } from '../engine/kleinPrimitives.js';
 import { projectAllModalities } from '../engine/multimodalProjections.js';
+import {
+  QTable,
+  SwarmReadingLearner,
+  createSwarmMesh,
+  runNonNeuralIngestAndLearn,
+} from '../engine/donorPrimitives.js';
+import { HelpTip } from './HelpTip';
 
 type SubTab = 'store' | 'factory' | 'lab' | 'weights';
 
@@ -102,6 +109,32 @@ function formatBytes(bytes: number): string {
 function labelFor(list: readonly { id: string; label: string }[], id: string): string {
   return list.find((item) => item.id === id)?.label || id;
 }
+
+function isSafeLocalhostUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl.trim());
+    return (
+      (u.protocol === 'http:' || u.protocol === 'https:') &&
+      (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]')
+    );
+  } catch {
+    return false;
+  }
+}
+
+interface UserLocalAiConfig {
+  mode: 'pure-js' | 'gemini' | 'ollama' | 'lmstudio';
+  localBaseUrl: string;
+  localModel: string;
+  mediaRunnerUrl: string;
+}
+
+const DEFAULT_USER_AI: UserLocalAiConfig = {
+  mode: 'gemini',
+  localBaseUrl: 'http://localhost:11434/v1',
+  localModel: 'qwen2.5:1.5b',
+  mediaRunnerUrl: 'http://localhost:8188',
+};
 
 function playShortTone(freqHz: number) {
   try {
@@ -381,6 +414,36 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
     localMediaRunnerConfigured: false,
   });
 
+  // End-user's own AI preference (persisted locally in their browser — no API keys needed)
+  const [userAi, setUserAi] = useState<UserLocalAiConfig>(() => {
+    try {
+      const saved = localStorage.getItem('hexaswarm_user_ai_v1');
+      if (saved) return { ...DEFAULT_USER_AI, ...JSON.parse(saved) };
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_USER_AI;
+  });
+  const [localTestStatus, setLocalTestStatus] = useState<string | null>(null);
+  const [detectedLocalModels, setDetectedLocalModels] = useState<string[]>([]);
+  const [mediaAspect, setMediaAspect] = useState<'1:1' | '16:9' | '9:16'>('16:9');
+  const [mediaTargetModel, setMediaTargetModel] = useState<string>('Wan 2.1 T2V 1.3B');
+  const [studioRecording, setStudioRecording] = useState(false);
+  const studioCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const studioRecorderRef = useRef<MediaRecorder | null>(null);
+
+  const updateUserAi = useCallback((patch: Partial<UserLocalAiConfig>) => {
+    setUserAi((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem('hexaswarm_user_ai_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   // Store filters
   const [runtimeFilter, setRuntimeFilter] = useState<string>('all');
   const [modalityFilter, setModalityFilter] = useState<string>('all');
@@ -391,15 +454,15 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
   const [draft, setDraft] = useState<SwarmBlueprint>(
     () => validateBlueprint(STARTER_STORE_BLUEPRINTS[0]) as SwarmBlueprint
   );
-  const [aiProviderChoice, setAiProviderChoice] = useState<'gemini' | 'byo'>('gemini');
+  const [aiProviderChoice, setAiProviderChoice] = useState<'gemini' | 'local'>('gemini');
   const [aiGoal, setAiGoal] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiProposalNote, setAiProposalNote] = useState<{ rationale: string; hypothesis: string; model?: string } | null>(
     null
   );
 
-  // GitHub Pure JS Piece Importer State
-  const [ghOwner, setGhOwner] = useState('justappgrabbin');
+  // GitHub Pure JS Piece Importer State (neutral for any end user)
+  const [ghOwner, setGhOwner] = useState('');
   const [ghRepos, setGhRepos] = useState<any[]>([]);
   const [ghSelectedRepo, setGhSelectedRepo] = useState<any | null>(null);
   const [ghFiles, setGhFiles] = useState<any[]>([]);
@@ -434,6 +497,44 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
     }
   });
   const localWeightFileRef = useRef<HTMLInputElement | null>(null);
+
+  // Non-Neural Ingest & Learn Workbench State (AUTOLING Reading + FP-Growth + Q-Learning + Cross-Tab Mesh)
+  const readerRef = useRef<any>(null);
+  const qTableRef = useRef<any>(null);
+  const meshRef = useRef<any>(null);
+  const ingestFileRef = useRef<HTMLInputElement | null>(null);
+  const [ingestLabel, setIngestLabel] = useState<string>('swarm-notes.txt');
+  const [ingestText, setIngestText] = useState<string>(
+    'unit aligns north bond with resonance\nunit aligns south bond with resonance\nagent branches spiral pattern on contact\nagent branches orbit pattern on contact\nswarm gathers flock formation through sight\nswarm gathers cluster formation through sight'
+  );
+  const [ingestResult, setIngestResult] = useState<any | null>(null);
+  const [canSayQuery, setCanSayQuery] = useState<string>('unit aligns east bond with resonance');
+  const [canSayAnswer, setCanSayAnswer] = useState<any | null>(null);
+  const [meshEnabled, setMeshEnabled] = useState<boolean>(false);
+  const [meshJournalCount, setMeshJournalCount] = useState<number>(0);
+
+  useEffect(() => {
+    const mesh = createSwarmMesh({
+      onReceive: (msg: any) => {
+        setMeshJournalCount(mesh.getState().journalCount);
+        if (msg?.kind === 'non-neural-ingest' && typeof msg.data?.text === 'string') {
+          if (!readerRef.current) readerRef.current = new SwarmReadingLearner(8);
+          if (!qTableRef.current) qTableRef.current = new QTable({ alpha: 0.4, gamma: 0.9, seed: 42 });
+          const res = runNonNeuralIngestAndLearn(msg.data.text, {
+            sourceLabel: `mesh:${msg.data.label || 'peer'}`,
+            reader: readerRef.current,
+            qTable: qTableRef.current,
+            episodes: 48,
+          });
+          setIngestResult(res);
+        }
+      },
+    });
+    meshRef.current = mesh;
+    return () => {
+      mesh.close();
+    };
+  }, []);
 
   const flash = useCallback((msg: string) => {
     setNotice(msg);
@@ -726,7 +827,41 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
     }
   };
 
-  // Gemini 4 or Server-Side BYO AI Rule Co-Designer
+  // Test user's own local AI runtime (Ollama / LM Studio running on their machine)
+  const handleTestLocalAiConnection = async () => {
+    setLocalTestStatus('Checking local runtime...');
+    setErrorMsg(null);
+    const base = userAi.localBaseUrl.trim().replace(/\/+$/, '');
+    if (!isSafeLocalhostUrl(base)) {
+      setLocalTestStatus(null);
+      setErrorMsg('Local AI address must use http://localhost or http://127.0.0.1.');
+      return;
+    }
+    try {
+      const resp = await fetch(`${base}/models`, { signal: AbortSignal.timeout(4000) });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      const ids: string[] = Array.isArray(data?.data)
+        ? data.data.map((m: any) => String(m.id || '')).filter(Boolean).slice(0, 20)
+        : [];
+      setDetectedLocalModels(ids);
+      setLocalTestStatus(
+        ids.length > 0
+          ? `Connected on your device (${ids.length} model${ids.length === 1 ? '' : 's'} found)`
+          : 'Connected to local runtime (no models pulled yet)'
+      );
+      if (ids.length > 0 && !ids.includes(userAi.localModel)) {
+        updateUserAi({ localModel: ids[0] });
+      }
+    } catch {
+      setDetectedLocalModels([]);
+      setLocalTestStatus(
+        'Could not reach local runtime. Start Ollama or LM Studio on your computer (for Ollama, allow browser access with OLLAMA_ORIGINS=*).'
+      );
+    }
+  };
+
+  // Gemini 4 or End-User's Own Local AI (Ollama / LM Studio) Rule Co-Designer
   const handleAiSynthesize = async () => {
     if (!aiGoal.trim()) {
       setErrorMsg('Describe what you want to test or improve on this unit.');
@@ -735,19 +870,62 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
     setAiLoading(true);
     setErrorMsg(null);
     try {
-      const endpoint = aiProviderChoice === 'gemini' ? '/api/factory/gemini-design' : '/api/factory/byo-design';
-      const resp = await fetch(endpoint, {
+      if (aiProviderChoice === 'local') {
+        const base = userAi.localBaseUrl.trim().replace(/\/+$/, '');
+        if (!isSafeLocalhostUrl(base)) {
+          throw new Error('Configure a valid http://localhost or http://127.0.0.1 AI address in the Your AI & Weights tab.');
+        }
+        const modelId = userAi.localModel.trim() || 'qwen2.5:1.5b';
+        const sysPrompt =
+          'You are the HexaSwarm Rule Architect. Respond ONLY with a compact JSON object containing: name, tagline, runtimeMode ("byo-ai"|"local-weights"|"pure-js"), modality ("boolean-vectors"|"video-synth"|"photo-synth"|"dual-swarm"|"3d-morph"|"acoustic-tone"), selectionMechanic ("traceback-promise"|"klein-eight-house"|"weighted-tzolkin"|"bar-dot-hold"|"ternary-nuclear"), memoryMechanic ("dual-occupied-completed"|"messy-metacompiler"|"autoling-informant"|"diachronic-drift"), seedBits (0..63), atoMask (6 chars of 0/1), unitCount (4..48), symmetryFold (1..6), coupling (0.05..1), mutationRate (0.02..1), dampingStrength (0..1), rationale, testHypothesis.';
+        const resp = await fetch(`${base}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: modelId,
+            messages: [
+              { role: 'system', content: sysPrompt },
+              { role: 'user', content: `Design a HexaSwarm unit blueprint for: ${aiGoal.trim()}` },
+            ],
+            format: 'json',
+          }),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (!resp.ok) {
+          throw new Error(`Your local AI returned HTTP ${resp.status} for model "${modelId}".`);
+        }
+        const data = await resp.json();
+        const rawText = String(data?.choices?.[0]?.message?.content || '{}');
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawText);
+        const proposed = validateBlueprint({
+          ...parsed,
+          id: `bp-local-ai-${Date.now().toString(36)}`,
+          runtimeMode: 'byo-ai',
+          localModelId: modelId,
+          builtIn: false,
+        }) as SwarmBlueprint;
+        setDraft(proposed);
+        setAiProposalNote({
+          rationale: String(parsed.rationale || `Generated locally on your device using ${modelId}.`),
+          hypothesis: String(parsed.testHypothesis || 'Compare against a Store baseline in the A/B Mechanic Lab.'),
+          model: `Your Local AI (${modelId})`,
+        });
+        flash(`Synthesized "${proposed.name}" using your local ${modelId}.`);
+        return;
+      }
+
+      const resp = await fetch('/api/factory/gemini-design', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           goal: aiGoal.trim(),
           baseBlueprint: draft,
-          model: draft.localModelId || providers.byoAiModel,
         }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
-        throw new Error(data.error || 'AI design request failed');
+        throw new Error(data.error || 'Gemini design request failed');
       }
       setDraft(data.proposedBlueprint);
       setAiProposalNote({
@@ -757,7 +935,11 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
       });
       flash(`Synthesized "${data.proposedBlueprint.name}" via ${data.model}.`);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'AI synthesis failed.');
+      setErrorMsg(
+        aiProviderChoice === 'local'
+          ? `Could not reach your local AI (${err?.message || 'connection failed'}). Make sure Ollama or LM Studio is running on your device.`
+          : err?.message || 'AI synthesis failed.'
+      );
     } finally {
       setAiLoading(false);
     }
@@ -803,7 +985,53 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
     if (!experiment) return;
     setCritiqueLoading(true);
     setErrorMsg(null);
+    const useUserLocal = userAi.mode === 'ollama' || userAi.mode === 'lmstudio';
     try {
+      if (useUserLocal) {
+        const base = userAi.localBaseUrl.trim().replace(/\/+$/, '');
+        if (!isSafeLocalhostUrl(base)) {
+          throw new Error('Configure a valid localhost AI address in Your AI & Local Weights.');
+        }
+        const modelId = userAi.localModel.trim() || 'qwen2.5:1.5b';
+        const resp = await fetch(`${base}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: modelId,
+            messages: [
+              {
+                role: 'system',
+                content:
+                  'You are the HexaSwarm Lab Analyst. Respond ONLY with JSON: { "diagnosis": string, "winnerExplanation": string, "nextAdjustmentRationale": string, "suggestedPatch": { "selectionMechanic"?: string, "memoryMechanic"?: string, "atoMask"?: string, "coupling"?: number, "mutationRate"?: number, "dampingStrength"?: number, "symmetryFold"?: number } }.',
+              },
+              {
+                role: 'user',
+                content: `Critique these measured A/B results: ${JSON.stringify({
+                  unitA: experiment.trialA.metrics,
+                  unitB: experiment.trialB.metrics,
+                  deltas: experiment.deltas,
+                  summary: experiment.summary,
+                })}`,
+              },
+            ],
+            format: 'json',
+          }),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (!resp.ok) throw new Error(`Your local AI returned HTTP ${resp.status}`);
+        const data = await resp.json();
+        const rawText = String(data?.choices?.[0]?.message?.content || '{}');
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawText);
+        setCritique({
+          diagnosis: String(parsed.diagnosis || 'Local analysis complete.'),
+          winnerExplanation: String(parsed.winnerExplanation || ''),
+          nextAdjustmentRationale: String(parsed.nextAdjustmentRationale || ''),
+          suggestedPatch: parsed.suggestedPatch && typeof parsed.suggestedPatch === 'object' ? parsed.suggestedPatch : {},
+        });
+        return;
+      }
+
       const resp = await fetch('/api/factory/gemini-critique', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -815,7 +1043,11 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
       }
       setCritique(data.critique);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not fetch Gemini Lab critique.');
+      setErrorMsg(
+        useUserLocal
+          ? `Could not reach your local AI (${err?.message || 'connection failed'}). Make sure Ollama or LM Studio is running on your device.`
+          : err?.message || 'Could not fetch Lab critique.'
+      );
     } finally {
       setCritiqueLoading(false);
     }
@@ -837,24 +1069,150 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
     flash('Applied Gemini Challenger patch and re-ran A/B experiment.');
   };
 
-  // Hugging Face real open-weights lookup
+  // Hugging Face real open-weights lookup (works directly in browser with zero backend required!)
   const handleInspectHfRepo = async (repoStr: string) => {
-    setHfRepoInput(repoStr);
+    const cleanRepo = repoStr.trim();
+    if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(cleanRepo)) {
+      setErrorMsg('Enter a valid Hugging Face repo in owner/model format (e.g. onnx-community/Qwen2.5-0.5B-Instruct).');
+      return;
+    }
+    setHfRepoInput(cleanRepo);
     setHfLookupLoading(true);
     setErrorMsg(null);
     try {
-      const resp = await fetch(`/api/factory/models/hf-files?repo=${encodeURIComponent(repoStr.trim())}`);
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) {
-        throw new Error(data.error || 'Hugging Face lookup failed');
+      let manifest: any = null;
+      // 1. Direct browser fetch from Hugging Face public API (no backend needed!)
+      try {
+        const hfResp = await fetch(`https://huggingface.co/api/models/${cleanRepo}?blobs=true`, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(9000),
+        });
+        if (hfResp.ok) {
+          const data = await hfResp.json();
+          const weightExt = /\.(safetensors|gguf|onnx|onnx_data|bin|pt|ckpt|json|model|txt)$/i;
+          const files = (Array.isArray(data?.siblings) ? data.siblings : [])
+            .map((s: any) => {
+              const filename = String(s.rfilename || '');
+              const sizeBytes = Number(s.size || s.lfs?.size || 0);
+              return {
+                filename,
+                sizeBytes,
+                isWeight: /\.(safetensors|gguf|onnx|onnx_data|bin|pt|ckpt)$/i.test(filename),
+                downloadUrl: `https://huggingface.co/${cleanRepo}/resolve/main/${encodeURIComponent(filename).replace(/%2F/g, '/')}`,
+              };
+            })
+            .filter((f: any) => f.filename && weightExt.test(f.filename))
+            .sort((a: any, b: any) => Number(b.isWeight) - Number(a.isWeight) || b.sizeBytes - a.sizeBytes)
+            .slice(0, 60);
+          manifest = {
+            ok: true,
+            repo: cleanRepo,
+            pipelineTag: String(data?.pipeline_tag || 'open-weights'),
+            files,
+            source: 'direct-browser',
+          };
+        }
+      } catch {
+        // Fallback to backend proxy if browser CORS/network blocks direct HF call
       }
-      setHfManifest(data);
-      flash(`Loaded ${data.files?.length || 0} downloadable files for ${data.repo}.`);
+
+      if (!manifest) {
+        const resp = await fetch(`/api/factory/models/hf-files?repo=${encodeURIComponent(cleanRepo)}`);
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.error || 'Hugging Face lookup failed');
+        }
+        manifest = data;
+      }
+
+      setHfManifest(manifest);
+      flash(`Loaded ${manifest.files?.length || 0} direct download files for ${manifest.repo}.`);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Could not inspect Hugging Face repository.');
     } finally {
       setHfLookupLoading(false);
     }
+  };
+
+  // Non-Neural Ingest & Learn handlers (AUTOLING Reading + FP-Growth + Tabular Q-Learning)
+  const handleRunNonNeuralIngest = (overrideText?: string, overrideLabel?: string) => {
+    const textToRead = (overrideText ?? ingestText).trim();
+    const label = (overrideLabel ?? ingestLabel).trim() || 'ingested-text';
+    if (!textToRead) {
+      setErrorMsg('Upload a file or enter text for the swarm to ingest and learn from.');
+      return;
+    }
+    if (!readerRef.current) readerRef.current = new SwarmReadingLearner(8);
+    if (!qTableRef.current) qTableRef.current = new QTable({ alpha: 0.4, gamma: 0.9, seed: 42 });
+
+    const res = runNonNeuralIngestAndLearn(textToRead, {
+      sourceLabel: label,
+      reader: readerRef.current,
+      qTable: qTableRef.current,
+      episodes: 90,
+    });
+    setIngestResult(res);
+    setCanSayAnswer(readerRef.current.whoCanSay(canSayQuery));
+
+    if (meshEnabled && meshRef.current) {
+      meshRef.current.share('non-neural-ingest', { label, text: textToRead.slice(0, 4000) });
+      setMeshJournalCount(meshRef.current.getState().journalCount);
+    }
+    flash(
+      `Swarm ingested "${label}": ${Math.round(res.readReport.understood * 100)}% understood, ${res.fpGrowth.topRules.length} FP-Growth rules, ${res.qLearning.qEntriesCount} Q-entries.`
+    );
+  };
+
+  const handleUploadIngestFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const content = (await file.text()).slice(0, 80000);
+      setIngestLabel(file.name);
+      setIngestText(content);
+      handleRunNonNeuralIngest(content, file.name);
+    } catch {
+      setErrorMsg('Could not read the selected file.');
+    }
+    e.target.value = '';
+  };
+
+  const handleApplyLearnedBrainToDraft = () => {
+    if (!ingestResult) return;
+    const cleanLabel = ingestResult.sourceLabel.replace(/\.[^.]+$/, '').slice(0, 32);
+    setDraft((prev) => ({
+      ...prev,
+      id: `bp-learned-${Date.now().toString(36)}`,
+      name: `Learned: ${cleanLabel}`,
+      tagline: `Non-neural swarm trained on ${ingestResult.sourceLabel} (${ingestResult.readerSummary.uniquePatterns} AUTOLING patterns, ${ingestResult.fpGrowth.topRules.length} FP-Growth rules, ${ingestResult.qLearning.qEntriesCount} Q-entries).`,
+      runtimeMode: 'pure-js',
+      selectionMechanic: 'donor-qlearn-policy',
+      memoryMechanic: 'donor-fpgrowth-reading',
+      seedBits: ingestResult.qLearning.targetBits,
+      atoMask: ingestResult.qLearning.learnedAtoMask,
+      builtIn: false,
+    }));
+    flash(`Applied non-neural learned policy from "${ingestResult.sourceLabel}" to your active unit.`);
+  };
+
+  const handleExportNonNeuralBrain = () => {
+    if (!ingestResult || !qTableRef.current) return;
+    const payload = {
+      schema: 'hexaswarm-non-neural-brain/v1',
+      exportedAt: new Date().toISOString(),
+      sourceLabel: ingestResult.sourceLabel,
+      readerSummary: ingestResult.readerSummary,
+      fpGrowthRules: ingestResult.fpGrowth.topRules,
+      qTable: qTableRef.current.toJSON(),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `hexaswarm-non-neural-brain-${Date.now().toString(36)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    flash('Exported non-neural swarm brain (AUTOLING + FP-Growth + QTable JSON).');
   };
 
   const handleMountLocalWeight = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -931,6 +1289,129 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
     [draft.seedBits, draft.symmetryFold]
   );
 
+  // Animate the User Local Photo & Video Render Canvas when viewing the Your AI & Weights tab
+  useEffect(() => {
+    if (subTab !== 'weights') return;
+    const canvas = studioCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    const start = performance.now();
+    const mod = projectAllModalities(draft.seedBits, {
+      tone: (draft.seedBits % 6) + 1,
+      colorChannel: draft.symmetryFold,
+    });
+    const offeredHex = mod.color.sourceOffered.hex;
+    const realizedHex = mod.color.realizedCondition.hex;
+
+    const renderFrame = (now: number) => {
+      const t = (now - start) * 0.001;
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = '#07090E';
+      ctx.fillRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const cy = h / 2;
+      const fold = Math.max(2, draft.symmetryFold);
+      const count = Math.max(8, Math.min(48, draft.unitCount));
+      const baseR = Math.min(w, h) * 0.34;
+
+      // Radial swarm harmonic rings driven directly by blueprint seedBits & atoMask
+      for (let i = 0; i < count; i++) {
+        const frac = i / count;
+        const bitOn = draft.atoMask[i % 6] === '1';
+        const angle = frac * Math.PI * 2 * fold + t * (0.55 + draft.coupling * 0.8);
+        const radius =
+          baseR *
+          (0.32 + 0.68 * Math.abs(Math.sin(t * (0.7 + draft.mutationRate) + frac * Math.PI * 2)));
+        const x = cx + Math.cos(angle) * radius;
+        const y = cy + Math.sin(angle * (bitOn ? 1 : 0.5)) * radius;
+        const r = 3.5 + ((draft.seedBits >> (i % 6)) & 1) * 5;
+
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = bitOn ? realizedHex : offeredHex;
+        ctx.globalAlpha = 0.78;
+        ctx.fill();
+
+        if (i > 0) {
+          const prevAngle = ((i - 1) / count) * Math.PI * 2 * fold + t * (0.55 + draft.coupling * 0.8);
+          const prevR =
+            baseR *
+            (0.32 + 0.68 * Math.abs(Math.sin(t * (0.7 + draft.mutationRate) + ((i - 1) / count) * Math.PI * 2)));
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(prevAngle) * prevR, cy + Math.sin(prevAngle) * prevR);
+          ctx.lineTo(x, y);
+          ctx.strokeStyle = realizedHex;
+          ctx.globalAlpha = 0.22;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+      rafId = requestAnimationFrame(renderFrame);
+    };
+    rafId = requestAnimationFrame(renderFrame);
+    return () => cancelAnimationFrame(rafId);
+  }, [subTab, draft]);
+
+  const handleSaveStudioPhoto = () => {
+    const canvas = studioCanvasRef.current;
+    if (!canvas) return;
+    const url = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `hexaswarm-photo-${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    flash(`Saved ${mediaAspect} photo (.png) to your device.`);
+  };
+
+  const handleToggleStudioVideo = () => {
+    if (studioRecording) {
+      studioRecorderRef.current?.stop();
+      setStudioRecording(false);
+      return;
+    }
+    const canvas = studioCanvasRef.current;
+    if (!canvas || typeof MediaRecorder === 'undefined') {
+      setErrorMsg('Video recording is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = canvas.captureStream(30);
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      const chunks: Blob[] = [];
+      const rec = new MediaRecorder(stream, { mimeType });
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+      rec.onstop = () => {
+        const blob = new Blob(chunks, { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `hexaswarm-clip-${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.webm`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        flash('Saved local swarm video clip (.webm) to your device.');
+      };
+      rec.start();
+      studioRecorderRef.current = rec;
+      setStudioRecording(true);
+    } catch {
+      setErrorMsg('Unable to start local video recording.');
+    }
+  };
+
   const toggleSeedBit = (bitIdx: number) => {
     setDraft((prev) => ({ ...prev, seedBits: (prev.seedBits ^ (1 << bitIdx)) & 63 }));
   };
@@ -943,17 +1424,28 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
     });
   };
 
+  const activeAiSummary =
+    userAi.mode === 'ollama'
+      ? `My Ollama (${userAi.localModel})`
+      : userAi.mode === 'lmstudio'
+        ? `My LM Studio (${userAi.localModel})`
+        : userAi.mode === 'pure-js'
+          ? 'Pure JS Offline'
+          : providers.geminiConfigured
+            ? 'Built-in Gemini 4'
+            : 'Built-in Gemini 4';
+
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#07090E] text-slate-100 overflow-hidden">
       {/* Sub-Navigation Bar */}
-      <div className="shrink-0 border-b border-slate-800/90 bg-[#0B0F17] px-5 py-2.5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
+      <div className="shrink-0 border-b border-slate-800/90 bg-[#0B0F17] px-3 sm:px-5 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-1.5 overflow-x-auto mobile-scroll-x max-w-full">
           {(
             [
               { id: 'store', label: 'Swarm Store', icon: Store },
               { id: 'factory', label: 'Unit Factory & GitHub JS', icon: Wrench },
               { id: 'lab', label: 'A/B Mechanic Lab', icon: FlaskConical },
-              { id: 'weights', label: 'Local Weights & BYO AI', icon: HardDrive },
+              { id: 'weights', label: 'Your AI & Local Weights', icon: HardDrive },
             ] as { id: SubTab; label: string; icon: React.ComponentType<{ className?: string }> }[]
           ).map((tab) => {
             const Icon = tab.icon;
@@ -963,7 +1455,7 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                 key={tab.id}
                 type="button"
                 onClick={() => setSubTab(tab.id)}
-                className={`px-3 py-1.5 text-xs rounded flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 text-xs rounded flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-slate-800 text-amber-300 font-medium'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
@@ -974,21 +1466,26 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
               </button>
             );
           })}
+          <HelpTip
+            title="Factory & Lab Sub-Tabs"
+            body="Swarm Store holds ready-made swarm presets. Unit Factory lets you edit swarm rules, pull Pure JS from GitHub, or teach a swarm by feeding it text. A/B Lab races two swarms head-to-head. Your AI & Weights lets you connect Ollama/LM Studio, download TinyLlama/Qwen/Wan/Chitra weights, and make photos or videos."
+            tryThis="Tap any tab above, then tap any little ? icon next to a box whenever you want to know what it does."
+          />
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-slate-400">
+        <div className="hidden sm:flex items-center gap-3 text-[11px] font-mono tabular-nums text-slate-400">
           <span>{blueprints.length} Blueprints</span>
           <span className="text-slate-700">·</span>
-          <span>Gemini 4: {providers.geminiConfigured ? 'Ready' : 'Key via Secrets'}</span>
+          <span>Active AI: {activeAiSummary}</span>
           <span className="text-slate-700">·</span>
-          <span>BYO AI: {providers.byoAiConfigured ? providers.byoAiModel : 'Server Env Optional'}</span>
+          <span>{mountedWeights.length} Local Weight{mountedWeights.length === 1 ? '' : 's'}</span>
         </div>
       </div>
 
       {/* Inline Feedback Banners */}
       {(notice || errorMsg) && (
         <div
-          className={`shrink-0 px-5 py-2 text-xs border-b flex items-center justify-between gap-3 ${
+          className={`shrink-0 px-3 sm:px-5 py-2 text-xs border-b flex items-center justify-between gap-3 ${
             errorMsg
               ? 'bg-rose-950/50 border-rose-900/70 text-rose-200'
               : 'bg-emerald-950/40 border-emerald-900/60 text-emerald-200'
@@ -1001,7 +1498,7 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
               setErrorMsg(null);
               setNotice(null);
             }}
-            className="text-slate-400 hover:text-slate-100 text-[11px] cursor-pointer"
+            className="text-slate-400 hover:text-slate-100 text-[11px] shrink-0 cursor-pointer"
           >
             Dismiss
           </button>
@@ -1009,20 +1506,25 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
       )}
 
       {/* Main Scrollable Content Area */}
-      <div className="flex-1 min-h-0 overflow-y-auto lab-scroll p-5">
+      <div className="flex-1 min-h-0 overflow-y-auto lab-scroll p-3 sm:p-5">
         {/* ======================== TAB 1: SWARM STORE ======================== */}
         {subTab === 'store' && (
           <div className="max-w-7xl mx-auto space-y-5">
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800/80 pb-4">
+            <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4 border-b border-slate-800/80 pb-4">
               <div>
-                <h1 className="font-display text-lg font-semibold text-slate-100">
-                  Swarm Blueprint Store
+                <h1 className="font-display text-lg font-semibold text-slate-100 flex items-center gap-1.5">
+                  <span>Swarm Blueprint Store</span>
+                  <HelpTip
+                    title="Swarm Blueprint Store"
+                    body="A library of saved swarm recipes ('blueprints'). Each card controls how a swarm moves, learns, and draws — including Pure JS engines imported from your donor files."
+                    tryThis="Tap 'Deploy' on any card to see it run live in 3D/2D, or 'Fork' to tweak its settings in the Factory."
+                  />
                 </h1>
                 <p className="text-xs text-slate-400 mt-0.5">
                   Browse Pure JavaScript, Hybrid, Gemini 4, Local Weights, and BYO AI swarm units. Fork any unit into the Factory, race two units in the A/B Lab, or deploy live.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setSubTab('factory')}
@@ -1070,13 +1572,13 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                 />
               </div>
 
-              <div className="flex items-center gap-1 bg-[#0B0F17] border border-slate-800 rounded p-1 overflow-x-auto">
+              <div className="flex items-center gap-1 bg-[#0B0F17] border border-slate-800 rounded p-1 overflow-x-auto mobile-scroll-x max-w-full">
                 {[{ id: 'all', label: 'All Runtimes' }, ...RUNTIME_MODES].map((rm) => (
                   <button
                     key={rm.id}
                     type="button"
                     onClick={() => setRuntimeFilter(rm.id)}
-                    className={`px-2.5 py-1 text-[11px] rounded whitespace-nowrap cursor-pointer ${
+                    className={`px-2.5 py-1 text-[11px] rounded whitespace-nowrap shrink-0 cursor-pointer ${
                       runtimeFilter === rm.id
                         ? 'bg-slate-800 text-amber-300 font-medium'
                         : 'text-slate-400 hover:text-slate-200'
@@ -1087,19 +1589,25 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                 ))}
               </div>
 
-              <select
-                value={modalityFilter}
-                onChange={(e) => setModalityFilter(e.target.value)}
-                aria-label="Filter by output modality"
-                className="px-2.5 py-1.5 text-xs rounded border border-slate-800 bg-[#0B0F17] text-slate-200 focus:outline-none focus:border-amber-500/60"
-              >
-                <option value="all">All Modalities</option>
-                {OUTPUT_MODALITIES.map((mod) => (
-                  <option key={mod.id} value={mod.id}>
-                    {mod.label}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={modalityFilter}
+                  onChange={(e) => setModalityFilter(e.target.value)}
+                  aria-label="Filter by output modality"
+                  className="px-2.5 py-1.5 text-xs rounded border border-slate-800 bg-[#0B0F17] text-slate-200 focus:outline-none focus:border-amber-500/60"
+                >
+                  <option value="all">All Modalities</option>
+                  {OUTPUT_MODALITIES.map((mod) => (
+                    <option key={mod.id} value={mod.id}>
+                      {mod.label}
+                    </option>
+                  ))}
+                </select>
+                <HelpTip
+                  title="Filter Swarms"
+                  body="Narrow down the store by what powers the swarm (Pure JS runs right in your phone/browser with no AI needed) or what it outputs (3D shapes, 2D video, photos, sound, or math)."
+                />
+              </div>
             </div>
 
             {/* Catalog Grid */}
@@ -1230,12 +1738,17 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
             {/* Left 7 Columns: GitHub Pure JS Piece Importer + Modular Mechanic Editor */}
             <div className="lg:col-span-7 space-y-5">
               {/* GitHub Pure JS Piece Importer */}
-              <section className="rounded border border-slate-800/90 bg-[#0B0F17] p-4 space-y-3">
+              <section className="rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-2">
-                      <FolderGit2 className="w-4 h-4 text-amber-400" />
+                    <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                      <FolderGit2 className="w-4 h-4 text-amber-400 shrink-0" />
                       <span>Import Pure JS Pieces from GitHub or Snippet</span>
+                      <HelpTip
+                        title="Import Pure JS from GitHub"
+                        body="Type any public GitHub username to browse their JavaScript files and pull them right into HexaSwarm as a runnable swarm unit — or switch to Paste mode to drop in any JS snippet directly."
+                        tryThis="Type a GitHub username and tap Browse Repos, or tap 'Paste Pure JS Instead' to paste code."
+                      />
                     </h2>
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       Pull Pure JS files from your GitHub repositories (zero-eval static extraction) and immediately remix or A/B test them in HexaSwarm.
@@ -1253,13 +1766,13 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
 
                 {!pasteMode ? (
                   <div className="space-y-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <input
                         type="text"
                         value={ghOwner}
                         onChange={(e) => setGhOwner(e.target.value)}
-                        placeholder="GitHub username (e.g. justappgrabbin)"
-                        className="flex-1 px-3 py-1.5 text-xs font-mono rounded border border-slate-800 bg-[#07090E] text-slate-100 focus:outline-none focus:border-amber-500/60"
+                        placeholder="Enter any GitHub username..."
+                        className="flex-1 min-w-[180px] px-3 py-1.5 text-xs font-mono rounded border border-slate-800 bg-[#07090E] text-slate-100 focus:outline-none focus:border-amber-500/60"
                       />
                       <button
                         type="button"
@@ -1395,21 +1908,26 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
               </section>
 
               {/* Modular Unit Mechanics Composer */}
-              <section className="rounded border border-slate-800/90 bg-[#0B0F17] p-4 space-y-4">
+              <section className="rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
                   <div>
-                    <h2 className="font-display text-sm font-semibold text-slate-100">
-                      Unit Mechanics Composer
+                    <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                      <span>Unit Mechanics Composer</span>
+                      <HelpTip
+                        title="Unit Mechanics Composer"
+                        body="This is the workbench where you build or customize a swarm unit from scratch. Mix and match how it picks moves, how it remembers, how many agents it has, and its 6-bit DNA."
+                        tryThis="Change a couple dropdowns or tap the 0/1 bit buttons, then hit 'Deploy Live' to watch your custom swarm."
+                      />
                     </h2>
                     <p className="text-[11px] text-slate-400">
                       Swap selection rules, memory subsystems, 6-bit registers, and Klein ATO masks to test unit upgrades.
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleSaveToStore(draft)}
-                      className="px-3 py-1.5 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center gap-1.5 cursor-pointer"
+                      className="px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center gap-1.5 cursor-pointer"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>Save to Store</span>
@@ -1421,7 +1939,7 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                         setSubTab('lab');
                         handleRunABExperiment(findBlueprintById(labAId), draft);
                       }}
-                      className="px-3 py-1.5 text-xs font-medium rounded border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 flex items-center gap-1.5 cursor-pointer"
+                      className="px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 flex items-center gap-1.5 cursor-pointer"
                     >
                       <FlaskConical className="w-3.5 h-3.5" />
                       <span>Test in Lab</span>
@@ -1429,7 +1947,7 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                     <button
                       type="button"
                       onClick={() => onDeployBlueprint(draft)}
-                      className="px-3 py-1.5 text-xs font-medium rounded bg-amber-500 text-slate-950 hover:bg-amber-400 flex items-center gap-1.5 cursor-pointer"
+                      className="px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded bg-amber-500 text-slate-950 hover:bg-amber-400 flex items-center gap-1.5 cursor-pointer"
                     >
                       <Rocket className="w-3.5 h-3.5" />
                       <span>Deploy Live</span>
@@ -1449,7 +1967,13 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                   </label>
 
                   <label className="space-y-1 text-xs">
-                    <span className="text-slate-400">Runtime Engine</span>
+                    <span className="text-slate-400 inline-flex items-center gap-1">
+                      <span>Runtime Engine</span>
+                      <HelpTip
+                        title="Runtime Engine"
+                        body="Decides what powers this unit: Pure JS runs 100% offline in your browser with zero AI, Gemini uses cloud AI, Local Weights pairs with downloaded models, and BYO AI connects to your own Ollama or LM Studio."
+                      />
+                    </span>
                     <select
                       value={draft.runtimeMode}
                       onChange={(e) => setDraft((p) => ({ ...p, runtimeMode: e.target.value }))}
@@ -1474,7 +1998,13 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                   </label>
 
                   <label className="space-y-1 text-xs">
-                    <span className="text-slate-400">Output Modality</span>
+                    <span className="text-slate-400 inline-flex items-center gap-1">
+                      <span>Output Modality</span>
+                      <HelpTip
+                        title="Output Modality"
+                        body="What kind of thing this swarm produces when deployed — a 3D morphing sculpture, a 2D animated video field, still photos, musical tones, or a math/calculator structure."
+                      />
+                    </span>
                     <select
                       value={draft.modality}
                       onChange={(e) => setDraft((p) => ({ ...p, modality: e.target.value }))}
@@ -1489,7 +2019,13 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                   </label>
 
                   <label className="space-y-1 text-xs">
-                    <span className="text-slate-400">Bound Open Weights / BYO Model (Optional)</span>
+                    <span className="text-slate-400 inline-flex items-center gap-1">
+                      <span>Bound Open Weights / BYO Model</span>
+                      <HelpTip
+                        title="Bound Open Weights / Model"
+                        body="Optional link to a downloaded local model (like TinyLlama, Qwen, Wan, Chitra, or Ditya) so this blueprint remembers which model you want to pair with it."
+                      />
+                    </span>
                     <select
                       value={draft.localModelId || ''}
                       onChange={(e) => setDraft((p) => ({ ...p, localModelId: e.target.value }))}
@@ -1510,7 +2046,13 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                   </label>
 
                   <label className="space-y-1 text-xs">
-                    <span className="text-slate-400">Selection Mechanic</span>
+                    <span className="text-slate-400 inline-flex items-center gap-1">
+                      <span>Selection Mechanic</span>
+                      <HelpTip
+                        title="Selection Mechanic"
+                        body="The 'brain rule' each agent uses to decide its next move — for example, checking past paths (Trace-Back), Q-Learning rewards, energy-based physics (Ising/Boltzmann), or video swarm flow."
+                      />
+                    </span>
                     <select
                       value={draft.selectionMechanic}
                       onChange={(e) => setDraft((p) => ({ ...p, selectionMechanic: e.target.value }))}
@@ -1525,7 +2067,13 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                   </label>
 
                   <label className="space-y-1 text-xs">
-                    <span className="text-slate-400">Memory / Learning Subsystem</span>
+                    <span className="text-slate-400 inline-flex items-center gap-1">
+                      <span>Memory / Learning Subsystem</span>
+                      <HelpTip
+                        title="Memory / Learning Subsystem"
+                        body="How the swarm remembers what happened — from simple trails, to FP-Growth pattern mining, AUTOLING grammar learning, or Hebbian bond strengthening."
+                      />
+                    </span>
                     <select
                       value={draft.memoryMechanic}
                       onChange={(e) => setDraft((p) => ({ ...p, memoryMechanic: e.target.value }))}
@@ -1544,7 +2092,14 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-800/70">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">6-Bit Seed Register</span>
+                      <span className="text-slate-400 inline-flex items-center gap-1">
+                        <span>6-Bit Seed Register</span>
+                        <HelpTip
+                          title="6-Bit Seed Register"
+                          body="Six on/off switches (0 or 1) that act as your swarm's starting DNA. Because 2⁶ = 64, every switch combo maps to one of the 64 I Ching hexagrams, a unique color, and a musical pitch."
+                          tryThis="Tap any 0 or 1 button below and watch the Live Unit Projection card change color, symbol, and Hz."
+                        />
+                      </span>
                       <span className="font-mono text-slate-200">
                         {draft.seedBits.toString(2).padStart(6, '0')} (#{draftHex.number})
                       </span>
@@ -1557,7 +2112,7 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                             key={bitIdx}
                             type="button"
                             onClick={() => toggleSeedBit(bitIdx)}
-                            className={`py-1.5 font-mono text-xs rounded border cursor-pointer ${
+                            className={`py-2 sm:py-1.5 font-mono text-xs rounded border cursor-pointer ${
                               on
                                 ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 font-semibold'
                                 : 'bg-[#07090E] border-slate-800 text-slate-500 hover:text-slate-300'
@@ -1572,7 +2127,13 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">Klein ATO Mask (1=Same · 0=Flip)</span>
+                      <span className="text-slate-400 inline-flex items-center gap-1">
+                        <span>Klein ATO Mask</span>
+                        <HelpTip
+                          title="Klein ATO Mask"
+                          body="A 6-bit transformation rule: '1' means KEEP that DNA bit the same, '0' means FLIP it to the opposite. It controls how strongly the swarm mutates on each step."
+                        />
+                      </span>
                       <span className="font-mono text-amber-300">{draft.atoMask}</span>
                     </div>
                     <div className="grid grid-cols-6 gap-1">
@@ -1583,7 +2144,7 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                             key={idx}
                             type="button"
                             onClick={() => toggleAtoBit(idx)}
-                            className={`py-1.5 font-mono text-xs rounded border cursor-pointer ${
+                            className={`py-2 sm:py-1.5 font-mono text-xs rounded border cursor-pointer ${
                               on
                                 ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 font-semibold'
                                 : 'bg-[#07090E] border-slate-800 text-slate-500 hover:text-slate-300'
@@ -1600,8 +2161,14 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                 {/* Numeric Physics Sliders */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 pt-2 border-t border-slate-800/70 text-[11px]">
                   <label className="space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Unit Count</span>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 inline-flex items-center gap-1">
+                        <span>Unit Count</span>
+                        <HelpTip
+                          title="Unit Count"
+                          body="How many independent agents/particles run in this swarm at once. More units create denser patterns; fewer units are cleaner and faster."
+                        />
+                      </span>
                       <span className="font-mono tabular-nums text-slate-200">{draft.unitCount}</span>
                     </div>
                     <input
@@ -1616,8 +2183,14 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                   </label>
 
                   <label className="space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Symmetry Fold</span>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 inline-flex items-center gap-1">
+                        <span>Symmetry Fold</span>
+                        <HelpTip
+                          title="Symmetry Fold"
+                          body="Mirrors the swarm's shape around a center point (like a kaleidoscope). 1-fold is freeform; 6-fold creates hexagonal crystal symmetry."
+                        />
+                      </span>
                       <span className="font-mono tabular-nums text-slate-200">{draft.symmetryFold}-fold</span>
                     </div>
                     <input
@@ -1632,8 +2205,14 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                   </label>
 
                   <label className="space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Coupling</span>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 inline-flex items-center gap-1">
+                        <span>Coupling</span>
+                        <HelpTip
+                          title="Coupling"
+                          body="How strongly neighboring swarm units pull on and copy each other. High coupling makes them move together like a flock; low coupling lets them roam solo."
+                        />
+                      </span>
                       <span className="font-mono tabular-nums text-slate-200">{draft.coupling.toFixed(2)}</span>
                     </div>
                     <input
@@ -1648,8 +2227,14 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                   </label>
 
                   <label className="space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Mutation Rate</span>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 inline-flex items-center gap-1">
+                        <span>Mutation Rate</span>
+                        <HelpTip
+                          title="Mutation Rate"
+                          body="How often swarm units experiment with random bit flips. Low = steady and predictable; High = wild and constantly evolving."
+                        />
+                      </span>
                       <span className="font-mono tabular-nums text-slate-200">{draft.mutationRate.toFixed(2)}</span>
                     </div>
                     <input
@@ -1664,8 +2249,14 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                   </label>
 
                   <label className="space-y-1 sm:col-span-2">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Damping Strength</span>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 inline-flex items-center gap-1">
+                        <span>Damping Strength</span>
+                        <HelpTip
+                          title="Damping Strength"
+                          body="Prevents the swarm from nervously bouncing back and forth between the same two states. Higher damping encourages smoother exploration of new patterns."
+                        />
+                      </span>
                       <span className="font-mono tabular-nums text-slate-200">{draft.dampingStrength.toFixed(2)}</span>
                     </div>
                     <input
@@ -1684,11 +2275,16 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
 
             {/* Right 5 Columns: AI Rule Co-Designer (Gemini 4 / BYO AI) + Live Modality Projection */}
             <div className="lg:col-span-5 space-y-5">
-              <section className="rounded border border-slate-800/90 bg-[#0B0F17] p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+              <section className="rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
+                    <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>AI Rule Co-Designer</span>
+                    <HelpTip
+                      title="AI Rule Co-Designer"
+                      body="Don't want to tweak sliders by hand? Describe what you want your swarm to do in normal English (like 'make it calmer and more symmetrical'), and AI will fill in the settings for you."
+                      tryThis="Type a quick wish in the box and tap Synthesize."
+                    />
                   </h2>
                   <div className="flex items-center gap-1 bg-[#07090E] border border-slate-800 rounded p-0.5 text-[11px]">
                     <button
@@ -1704,22 +2300,22 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                     </button>
                     <button
                       type="button"
-                      onClick={() => setAiProviderChoice('byo')}
+                      onClick={() => setAiProviderChoice('local')}
                       className={`px-2 py-0.5 rounded cursor-pointer ${
-                        aiProviderChoice === 'byo'
+                        aiProviderChoice === 'local'
                           ? 'bg-slate-800 text-emerald-300 font-medium'
                           : 'text-slate-400'
                       }`}
                     >
-                      BYO AI
+                      My Local AI
                     </button>
                   </div>
                 </div>
 
                 <p className="text-[11px] text-slate-400 leading-relaxed">
                   {aiProviderChoice === 'gemini'
-                    ? 'Uses server-side Gemini 4 to translate your plain-English unit improvement idea into validated HexaSwarm mechanics.'
-                    : `Routes through your server-configured BYO OpenAI-compatible endpoint (Ollama / LM Studio running ${providers.byoAiModel}).`}
+                    ? 'Uses built-in Gemini 4 to translate your plain-English unit improvement idea into validated HexaSwarm mechanics.'
+                    : `Calls your own local Ollama or LM Studio on this computer (${userAi.localModel} at ${userAi.localBaseUrl}) — configure anytime in Your AI & Local Weights.`}
                 </p>
 
                 <textarea
@@ -1742,7 +2338,7 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                       ? 'Synthesizing Mechanics...'
                       : aiProviderChoice === 'gemini'
                         ? 'Synthesize with Gemini 4'
-                        : 'Synthesize with BYO AI'}
+                        : `Synthesize with My Local ${userAi.localModel}`}
                   </span>
                 </button>
 
@@ -1761,10 +2357,14 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
               </section>
 
               {/* Live Hexagram, Acoustic & Imported JS Source Inspector */}
-              <section className="rounded border border-slate-800/90 bg-[#0B0F17] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-sm font-semibold text-slate-100">
-                    Live Unit Projection
+              <section className="rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Live Unit Projection</span>
+                    <HelpTip
+                      title="Live Unit Projection"
+                      body="Shows what your current 6-bit DNA translates to right now: its I Ching hexagram symbol, its color swatch, and its musical note (tap the Hz button to hear it)."
+                    />
                   </h2>
                   <button
                     type="button"
@@ -1826,17 +2426,269 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                 )}
               </section>
             </div>
+
+            {/* Non-Neural Ingest & Learn Workbench (Extracted from synthia-lean-v64: reading.js + fpgrowth.js + qlearn.js + mesh.js) */}
+            <section className="lg:col-span-12 rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+                <div>
+                  <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5 flex-wrap">
+                    <span>Non-Neural Ingest & Learn Workbench</span>
+                    <HelpTip
+                      title="Non-Neural Ingest & Learn"
+                      body="Teaches your swarm straight from anything you paste or upload — WITHOUT any neural network or GPU! It reads sentences to learn grammar patterns (AUTOLING), finds frequent word combos (FP-Growth), and trains a tiny reward table (Q-Learning) right in your browser."
+                      tryThis="Hit the yellow 'Ingest & Learn (Zero Neural)' button to watch it learn from the sample text, then test a phrase in the 'Can the swarm say this?' box."
+                    />
+                  </h2>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Feed any text, notes, or JS file into the swarm to learn distributional grammar patterns, mine FP-Growth association rules, and train a tabular Q-policy — 100% in-browser with zero neural weights.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => ingestFileRef.current?.click()}
+                    className="px-2.5 py-1.5 text-xs font-medium rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload File to Learn</span>
+                  </button>
+                  <input
+                    ref={ingestFileRef}
+                    type="file"
+                    accept=".txt,.md,.js,.mjs,.ts,.json,.csv,.py"
+                    onChange={handleUploadIngestFile}
+                    className="hidden"
+                  />
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !meshEnabled;
+                        setMeshEnabled(next);
+                        meshRef.current?.setEnabled(next);
+                        flash(next ? 'Cross-Tab Swarm Mesh ON (syncs learned patterns across tabs).' : 'Cross-Tab Swarm Mesh OFF.');
+                      }}
+                      className={`px-2.5 py-1.5 text-xs rounded border cursor-pointer ${
+                        meshEnabled
+                          ? 'border-sky-500/60 bg-sky-500/15 text-sky-200'
+                          : 'border-slate-700 bg-[#07090E] text-slate-300 hover:border-slate-600'
+                      }`}
+                    >
+                      Tab Mesh: {meshEnabled ? 'ON' : 'OFF'} ({meshJournalCount})
+                    </button>
+                    <HelpTip
+                      title="Cross-Tab Swarm Mesh"
+                      body="When turned ON, if you open HexaSwarm in two browser tabs at the same time, whatever your swarm learns in one tab automatically syncs over to the other tab."
+                    />
+                  </div>
+                  {meshJournalCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        meshRef.current?.undoLast();
+                        setMeshJournalCount(meshRef.current?.getState().journalCount || 0);
+                      }}
+                      className="px-2 py-1.5 text-xs rounded border border-slate-700 hover:bg-slate-800 text-slate-300 cursor-pointer"
+                    >
+                      Undo Mesh
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* Input Corpus */}
+                <div className="lg:col-span-5 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={ingestLabel}
+                      onChange={(e) => setIngestLabel(e.target.value)}
+                      placeholder="corpus-label.txt"
+                      className="flex-1 px-2.5 py-1.5 text-xs font-mono rounded border border-slate-800 bg-[#07090E] text-slate-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        readerRef.current = new SwarmReadingLearner(8);
+                        qTableRef.current = new QTable({ alpha: 0.4, gamma: 0.9, seed: 42 });
+                        setIngestResult(null);
+                        setCanSayAnswer(null);
+                        flash('Reset non-neural learner memory.');
+                      }}
+                      className="px-2.5 py-1.5 text-xs rounded border border-slate-700 hover:bg-slate-800 text-slate-300 cursor-pointer"
+                    >
+                      Reset Brain
+                    </button>
+                  </div>
+                  <textarea
+                    rows={5}
+                    value={ingestText}
+                    onChange={(e) => setIngestText(e.target.value)}
+                    placeholder="Paste text, rules, logs, or Pure JS code for your swarm to read and learn..."
+                    className="w-full px-2.5 py-2 text-xs font-mono rounded border border-slate-800 bg-[#07090E] text-slate-200 focus:outline-none focus:border-amber-500/60"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRunNonNeuralIngest()}
+                      className="px-3 py-1.5 text-xs font-medium rounded bg-amber-500 text-slate-950 hover:bg-amber-400 cursor-pointer"
+                    >
+                      Ingest & Learn (Zero Neural)
+                    </button>
+                    {ingestResult && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleApplyLearnedBrainToDraft}
+                          className="px-2.5 py-1.5 text-xs rounded border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 cursor-pointer"
+                        >
+                          Turn Into Unit Blueprint
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExportNonNeuralBrain}
+                          className="px-2.5 py-1.5 text-xs rounded border border-slate-700 hover:bg-slate-800 text-slate-200 cursor-pointer"
+                        >
+                          Export Brain (.json)
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Learned Output: Reading + FP-Growth + Q-Learning */}
+                <div className="lg:col-span-7 space-y-3">
+                  {ingestResult ? (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono tabular-nums">
+                        <div className="rounded border border-slate-800 bg-[#07090E] p-2">
+                          <div className="text-[10px] text-slate-500 font-sans">Understood</div>
+                          <div className="text-emerald-300 font-semibold">
+                            {Math.round(ingestResult.readReport.understood * 100)}%
+                          </div>
+                        </div>
+                        <div className="rounded border border-slate-800 bg-[#07090E] p-2">
+                          <div className="text-[10px] text-slate-500 font-sans">Grammar Patterns</div>
+                          <div className="text-slate-100 font-semibold">
+                            {ingestResult.readerSummary.uniquePatterns}
+                          </div>
+                        </div>
+                        <div className="rounded border border-slate-800 bg-[#07090E] p-2">
+                          <div className="text-[10px] text-slate-500 font-sans">FP-Growth Rules</div>
+                          <div className="text-amber-300 font-semibold">
+                            {ingestResult.fpGrowth.topRules.length}
+                          </div>
+                        </div>
+                        <div className="rounded border border-slate-800 bg-[#07090E] p-2">
+                          <div className="text-[10px] text-slate-500 font-sans">Q-Table Entries</div>
+                          <div className="text-sky-300 font-semibold">
+                            {ingestResult.qLearning.qEntriesCount}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+                        <div className="rounded border border-slate-800/80 bg-[#07090E] p-2.5 space-y-1.5">
+                          <div className="font-medium text-slate-200">
+                            FP-Growth Association Rules (minSup {ingestResult.fpGrowth.minSupport})
+                          </div>
+                          {ingestResult.fpGrowth.topRules.length > 0 ? (
+                            <div className="max-h-28 overflow-y-auto lab-scroll space-y-1 font-mono text-[10px]">
+                              {ingestResult.fpGrowth.topRules.slice(0, 8).map((r: any, idx: number) => (
+                                <div key={idx} className="flex items-center justify-between gap-2 text-slate-300">
+                                  <span className="truncate">
+                                    [{r.if.join(', ')}] → <strong className="text-amber-300">{r.then}</strong>
+                                  </span>
+                                  <span className="text-slate-500 shrink-0">
+                                    {Math.round(r.confidence * 100)}% ({r.support})
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="text-slate-500">Add a few more repeating lines to mine co-occurrence rules.</div>
+                          )}
+                        </div>
+
+                        <div className="rounded border border-slate-800/80 bg-[#07090E] p-2.5 space-y-1.5">
+                          <div className="font-medium text-slate-200">
+                            Learned AUTOLING Patterns & Q-Policy
+                          </div>
+                          <div className="max-h-28 overflow-y-auto lab-scroll space-y-1 font-mono text-[10px]">
+                            {ingestResult.readerSummary.topPatterns.slice(0, 5).map((p: any, idx: number) => (
+                              <div key={idx} className="flex items-center justify-between gap-2 text-slate-300">
+                                <span className="truncate">{p.pattern}</span>
+                                <span className="text-slate-500 shrink-0">×{p.weight}</span>
+                              </div>
+                            ))}
+                            <div className="pt-1 border-t border-slate-800/70 text-sky-300">
+                              Learned ATO Mask: {ingestResult.qLearning.learnedAtoMask} · Top Action:{' '}
+                              {ingestResult.qLearning.topActions[0]?.action} (Q={ingestResult.qLearning.topActions[0]?.qValue})
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Live "Can the swarm say this?" query */}
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={canSayQuery}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCanSayQuery(val);
+                            if (readerRef.current) setCanSayAnswer(readerRef.current.whoCanSay(val));
+                          }}
+                          placeholder='Test "Can the swarm say this?"'
+                          className="flex-1 min-w-[180px] px-2.5 py-1.5 text-xs font-mono rounded border border-slate-800 bg-[#07090E] text-slate-200"
+                        />
+                        <HelpTip
+                          title="Can the Swarm Say This?"
+                          body="Type any short sentence here to ask whether the swarm units recognize its word pattern from what they already read, or if it's brand-new to them."
+                        />
+                        {canSayAnswer && (
+                          <span
+                            className={`text-[11px] font-mono ${
+                              canSayAnswer.canSay ? 'text-emerald-300' : 'text-slate-400'
+                            }`}
+                          >
+                            {canSayAnswer.canSay
+                              ? `Recognized by ${canSayAnswer.matchingUnits.length} units (${canSayAnswer.abstractPattern})`
+                              : `New pattern gap (${canSayAnswer.abstractPattern})`}
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="h-full rounded border border-slate-800/70 bg-[#07090E] p-4 flex flex-col justify-center space-y-1.5 text-xs text-slate-400">
+                      <div className="text-slate-200 font-medium">
+                        Zero-Neural Learning Pipeline Ready
+                      </div>
+                      <p>
+                        Click <strong className="text-amber-300">Ingest & Learn (Zero Neural)</strong> or upload any text/code file. Units split the file, learn distributional frame/slot patterns, gossip across bonds, mine FP-Growth rules, and update their tabular Q-policy locally.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
           </div>
         )}
 
         {/* ======================== TAB 3: A/B MECHANIC LAB ======================== */}
         {subTab === 'lab' && (
           <div className="max-w-7xl mx-auto space-y-5">
-            <div className="rounded border border-slate-800/90 bg-[#0B0F17] p-4 space-y-4">
+            <div className="rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h1 className="font-display text-base font-semibold text-slate-100">
-                    Head-to-Head A/B Mechanic Lab
+                  <h1 className="font-display text-base font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Head-to-Head A/B Mechanic Lab</span>
+                    <HelpTip
+                      title="Head-to-Head A/B Mechanic Lab"
+                      body="A fair racetrack for two swarms! Pick any two swarm blueprints (Unit A vs Unit B) and run them on the exact same starting conditions to see which one explores better, stays smoother, and runs faster."
+                      tryThis="Pick two different swarms in the dropdowns and tap 'Run A/B Experiment' to see side-by-side visuals and scores."
+                    />
                   </h1>
                   <p className="text-xs text-slate-400">
                     Test any two swarms (Pure JS, GitHub imports, Gemini, Local Weights, or Factory drafts) over identical deterministic seeds.
@@ -1945,12 +2797,16 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
 
                 {/* Measured Quantitative Comparison Table */}
                 <div className="rounded border border-slate-800/90 bg-[#0B0F17] overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
-                    <div className="text-xs">
+                  <div className="px-3.5 sm:px-4 py-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs flex flex-wrap items-center gap-1.5">
                       <span className="font-display font-semibold text-slate-100">
                         Measured Comparison Summary
                       </span>
-                      <span className="text-slate-500 mx-2">·</span>
+                      <HelpTip
+                        title="How to Read the Scorecard"
+                        body="Green numbers mean Unit B beat Unit A on that stat; red means Unit B did worse. Coverage = how many unique patterns it discovered; Oscillation & Strain = lower is calmer and cleaner."
+                      />
+                      <span className="text-slate-500">·</span>
                       <span className="font-mono tabular-nums text-slate-300">
                         Unit A wins {experiment.summary.winsA} · Unit B wins {experiment.summary.winsB} · Ties{' '}
                         {experiment.summary.ties}
@@ -1963,7 +2819,13 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                       className="px-3 py-1.5 text-xs font-medium rounded border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>{critiqueLoading ? 'Analyzing...' : 'Ask Gemini Lab Analyst'}</span>
+                      <span>
+                        {critiqueLoading
+                          ? 'Analyzing...'
+                          : userAi.mode === 'ollama' || userAi.mode === 'lmstudio'
+                            ? `Analyze with My Local ${userAi.localModel}`
+                            : 'Ask Gemini Lab Analyst'}
+                      </span>
                     </button>
                   </div>
 
@@ -2053,20 +2915,24 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
           </div>
         )}
 
-        {/* ======================== TAB 4: LOCAL OPEN WEIGHTS & BYO AI ======================== */}
+        {/* ======================== TAB 4: YOUR AI & LOCAL OPEN WEIGHTS ======================== */}
         {subTab === 'weights' && (
           <div className="max-w-7xl mx-auto space-y-5">
-            {/* Hardware & Server Provider Readiness */}
-            <div className="rounded border border-slate-800/90 bg-[#0B0F17] p-4 flex flex-wrap items-center justify-between gap-4">
+            {/* User Header + Device Readiness */}
+            <div className="rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
               <div>
-                <h1 className="font-display text-base font-semibold text-slate-100">
-                  Bring Your Own AI & Local Open Weights (TinyLlama, Qwen, Wan, Ditya/DiT, Chitra)
+                <h1 className="font-display text-base font-semibold text-slate-100 flex items-center gap-1.5 flex-wrap">
+                  <span>Your AI & Local Open Weights</span>
+                  <HelpTip
+                    title="Your AI & Local Weights"
+                    body="Everything here puts YOU in control: connect your own local AI (like Ollama or LM Studio), grab direct download links for open-source AI weights (TinyLlama, Qwen, Wan, Chitra, Ditya), or record photos and videos right from your swarm."
+                  />
                 </h1>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Download official open-weight checkpoints from Hugging Face, mount local .gguf / .safetensors / .onnx files in your browser, export local photo/video conditioning packs, or connect a server-side Ollama/LM Studio BYO AI endpoint.
+                  Choose your own AI engine, download open-weight checkpoints for local video & photo creation, mount files from your device, or capture photos and clips right from your swarm.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums text-slate-300">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] font-mono tabular-nums text-slate-300">
                 <span className="flex items-center gap-1.5">
                   <Cpu className="w-3.5 h-3.5 text-sky-400" />
                   {webGpuInfo}
@@ -2076,12 +2942,229 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
               </div>
             </div>
 
-            {/* Curated Open Weights Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {/* Row 1: Bring Your Own Local AI (End-User Controls) + Instant Local Photo & Video Studio */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* End-User Local AI Picker (Zero API Keys Needed) */}
+              <section className="lg:col-span-6 rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
+                <div>
+                  <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Bring Your Own AI (Choose Your Engine)</span>
+                    <HelpTip
+                      title="Bring Your Own AI"
+                      body="Pick what brain you want to use: Pure JS needs zero AI, Gemini 4 is built in, or pick My Ollama / LM Studio to talk to an AI running privately on your own computer."
+                      tryThis="If you don't run Ollama on your device, leave it on Pure JS or Gemini 4 — everything works out of the box."
+                    />
+                  </h2>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Pick whether this workspace runs Pure JS offline, Built-in Gemini 4, or connects directly to Ollama / LM Studio on your own computer. No API keys required.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      { id: 'pure-js', label: 'Pure JS' },
+                      { id: 'gemini', label: 'Gemini 4' },
+                      { id: 'ollama', label: 'My Ollama' },
+                      { id: 'lmstudio', label: 'LM Studio' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        const presetUrl =
+                          opt.id === 'ollama'
+                            ? 'http://localhost:11434/v1'
+                            : opt.id === 'lmstudio'
+                              ? 'http://localhost:1234/v1'
+                              : userAi.localBaseUrl;
+                        updateUserAi({ mode: opt.id, localBaseUrl: presetUrl });
+                        if (opt.id === 'ollama' || opt.id === 'lmstudio') {
+                          setAiProviderChoice('local');
+                        } else if (opt.id === 'gemini') {
+                          setAiProviderChoice('gemini');
+                        }
+                        flash(`Switched your active AI engine to ${opt.label}.`);
+                      }}
+                      className={`py-2 px-2 text-xs rounded border transition-colors cursor-pointer ${
+                        userAi.mode === opt.id
+                          ? 'bg-slate-800 border-amber-500/60 text-amber-300 font-medium'
+                          : 'bg-[#07090E] border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <label className="space-y-1 text-xs">
+                    <span className="text-slate-400">Your Local AI Address (localhost)</span>
+                    <input
+                      type="text"
+                      value={userAi.localBaseUrl}
+                      onChange={(e) => updateUserAi({ localBaseUrl: e.target.value })}
+                      placeholder="http://localhost:11434/v1"
+                      className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-800 bg-[#07090E] text-slate-100 focus:outline-none focus:border-amber-500/60"
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs">
+                    <span className="text-slate-400">Your Local Model Name</span>
+                    <input
+                      type="text"
+                      value={userAi.localModel}
+                      onChange={(e) => updateUserAi({ localModel: e.target.value })}
+                      placeholder="tinyllama or qwen2.5:1.5b"
+                      className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-800 bg-[#07090E] text-slate-100 focus:outline-none focus:border-amber-500/60"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-slate-500">Quick models:</span>
+                  {['tinyllama', 'qwen2.5:0.5b', 'qwen2.5:1.5b'].map((mTag) => (
+                    <button
+                      key={mTag}
+                      type="button"
+                      onClick={() => updateUserAi({ localModel: mTag, mode: 'ollama' })}
+                      className="px-2 py-0.5 rounded bg-[#07090E] border border-slate-800 hover:border-slate-600 font-mono text-slate-300 cursor-pointer"
+                    >
+                      {mTag}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={handleTestLocalAiConnection}
+                    className="ml-auto px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium cursor-pointer"
+                  >
+                    Test My Local AI
+                  </button>
+                </div>
+
+                {localTestStatus && (
+                  <div className="text-[11px] rounded border border-slate-800 bg-[#07090E] px-2.5 py-2 text-slate-300">
+                    {localTestStatus}
+                  </div>
+                )}
+
+                {detectedLocalModels.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-emerald-400">Detected on your device:</span>
+                    {detectedLocalModels.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => updateUserAi({ localModel: m })}
+                        className="px-2 py-0.5 rounded bg-emerald-950/50 border border-emerald-800/60 font-mono text-emerald-200 cursor-pointer"
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* End-User Local Photo & Video Maker Studio */}
+              <section className="lg:col-span-6 rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                      <span>Local Video & Photo Maker ({draft.name})</span>
+                      <HelpTip
+                        title="Local Video & Photo Maker"
+                        body="Snap a still PNG picture or record a live WebM video clip of your swarm in 1:1 (square), 16:9 (widescreen), or 9:16 (phone vertical). You can also export a Conditioning Pack (starter frame + settings) to feed into Wan, Chitra, or Ditya."
+                        tryThis="Pick 9:16 for phone-sized video, then tap 'Save Photo' or 'Record Video'."
+                      />
+                    </h2>
+                    <p className="text-[11px] text-slate-400">
+                      Capture PNG photos or record WebM clips right here, or export a conditioning pack for your downloaded Wan, Chitra, or Ditya weights.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 bg-[#07090E] border border-slate-800 rounded p-0.5 text-[11px]">
+                    {(['1:1', '16:9', '9:16'] as const).map((ar) => (
+                      <button
+                        key={ar}
+                        type="button"
+                        onClick={() => setMediaAspect(ar)}
+                        className={`px-2 py-0.5 font-mono rounded cursor-pointer ${
+                          mediaAspect === ar ? 'bg-slate-800 text-amber-300' : 'text-slate-400'
+                        }`}
+                      >
+                        {ar}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex justify-center bg-[#07090E] border border-slate-800/80 rounded p-2">
+                  <canvas
+                    ref={studioCanvasRef}
+                    width={mediaAspect === '1:1' ? 320 : mediaAspect === '9:16' ? 216 : 420}
+                    height={mediaAspect === '1:1' ? 320 : mediaAspect === '9:16' ? 320 : 236}
+                    className="max-h-[190px] w-auto rounded block"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveStudioPhoto}
+                    className="px-3 py-1.5 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Save Photo (.png)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleStudioVideo}
+                    className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 cursor-pointer ${
+                      studioRecording
+                        ? 'bg-rose-600 text-white hover:bg-rose-500'
+                        : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                    }`}
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>{studioRecording ? 'Stop & Save Clip' : 'Record Video (.webm)'}</span>
+                  </button>
+                  <select
+                    value={mediaTargetModel}
+                    onChange={(e) => setMediaTargetModel(e.target.value)}
+                    aria-label="Target local weights for conditioning pack"
+                    className="px-2 py-1.5 text-[11px] rounded border border-slate-800 bg-[#07090E] text-slate-200"
+                  >
+                    <option value="Wan 2.1 T2V 1.3B">Wan 2.1 Video Pack</option>
+                    <option value="Chitra Tiny (212M)">Chitra Photo Pack</option>
+                    <option value="Ditya / TinyDiT">Ditya / DiT Pack</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => handleExportMediaConditioningPack(mediaTargetModel)}
+                    className="px-2.5 py-1.5 text-xs rounded border border-slate-700 hover:bg-slate-800 text-slate-200 cursor-pointer"
+                  >
+                    Export Pack
+                  </button>
+                </div>
+              </section>
+            </div>
+
+            {/* Row 2: Downloadable Open Weights Catalog (TinyLlama, Qwen, Wan, Chitra, Ditya/DiT) */}
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5">
+                <h2 className="font-display text-sm font-semibold text-slate-100">
+                  Downloadable Open-Weight Models
+                </h2>
+                <HelpTip
+                  title="Downloadable Open Weights"
+                  body="These are direct download links to free AI model files hosted on Hugging Face — nothing is stuffed inside the app itself. TinyLlama & Qwen have browser-ready ONNX links that work without any backend, while Wan, Chitra, and Ditya are for local video & photo generation."
+                  tryThis="Tap any blue download link on a card to save the model weights, or tap 'List Files in Browser' to browse every file in that repo."
+                />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {OPEN_WEIGHT_MODELS.map((model) => (
                 <div
                   key={model.id}
-                  className="rounded border border-slate-800/90 bg-[#0B0F17] p-4 flex flex-col justify-between gap-3"
+                  className="rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 flex flex-col justify-between gap-3"
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
@@ -2105,8 +3188,27 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                       <div>
                         Formats: <span className="text-slate-300">{model.formats.join(' · ')}</span>
                       </div>
+                      {Array.isArray((model as any).directLinks) && (model as any).directLinks.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+                          {(model as any).directLinks.map((lnk: { label: string; url: string }) => (
+                            <a
+                              key={lnk.url}
+                              href={lnk.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2 py-1 rounded bg-[#07090E] border border-sky-500/40 hover:border-sky-400 text-[10px] font-sans font-medium text-sky-300 hover:text-sky-200 flex items-center gap-1"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>{lnk.label}</span>
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                          ))}
+                        </div>
+                      )}
                       <div className="flex items-center justify-between gap-2 bg-[#07090E] px-2 py-1 rounded border border-slate-800/80 mt-1">
-                        <code className="text-[10px] text-slate-300 truncate">{model.hfCliCmd}</code>
+                        <code className="text-[10px] text-slate-300 truncate">
+                          {model.hfCliCmd}
+                        </code>
                         <button
                           type="button"
                           onClick={() => handleCopyCommand(model.id, model.hfCliCmd)}
@@ -2130,7 +3232,7 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                       className="px-2.5 py-1.5 text-[11px] font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3 h-3" />
-                      <span>Weight Files</span>
+                      <span>List Files in Browser</span>
                     </button>
                     <button
                       type="button"
@@ -2146,49 +3248,55 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                                 : prev.modality,
                           localModelId: model.id,
                         }));
-                        setSubTab('factory');
-                        flash(`Bound ${model.name} to Factory blueprint.`);
+                        if (model.category === 'text-rules') {
+                          updateUserAi({
+                            mode: 'ollama',
+                            localModel:
+                              model.family === 'TinyLlama'
+                                ? 'tinyllama'
+                                : model.id === 'qwen2.5-0.5b'
+                                  ? 'qwen2.5:0.5b'
+                                  : 'qwen2.5:1.5b',
+                          });
+                          setAiProviderChoice('local');
+                        } else {
+                          setMediaTargetModel(model.name);
+                        }
+                        flash(`Selected ${model.name} for your active swarm unit.`);
                       }}
                       className="px-2.5 py-1.5 text-[11px] rounded border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
                     >
-                      Bind to Unit
+                      Use This Model
                     </button>
-                    {(model.category === 'video' ||
-                      model.category === 'photo' ||
-                      model.category === 'photo-video') && (
-                      <button
-                        type="button"
-                        onClick={() => handleExportMediaConditioningPack(model.name)}
-                        className="px-2 py-1.5 text-[11px] rounded border border-slate-800 hover:bg-slate-800 text-slate-300 cursor-pointer"
-                      >
-                        Media Pack
-                      </button>
-                    )}
                   </div>
                 </div>
               ))}
+              </div>
             </div>
 
-            {/* Bottom Two-Column Row: Live Hugging Face File Downloader + Local Weight Mount & BYO Server Setup */}
+            {/* Row 3: Live Hugging Face Weight File Downloader + Mount Downloaded Checkpoint */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Live Hugging Face Weight File Inspector */}
-              <section className="lg:col-span-7 rounded border border-slate-800/90 bg-[#0B0F17] p-4 space-y-3">
+              <section className="lg:col-span-7 rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
                 <div>
-                  <h2 className="font-display text-sm font-semibold text-slate-100">
-                    Hugging Face Weight Manifest & Direct Download
+                  <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Download Weight Files Directly (Hugging Face)</span>
+                    <HelpTip
+                      title="Direct Hugging Face File Lister"
+                      body="Paste any public Hugging Face model name (like owner/model) to see all its downloadable weight files (.onnx, .gguf, .safetensors) with direct one-tap download links straight from Hugging Face."
+                    />
                   </h2>
                   <p className="text-[11px] text-slate-400">
-                    Enter any public Hugging Face repository (such as TinyLlama, Qwen, Wan-AI, udgamlabs/Chitra-Tiny, or your own Ditya/DiT repo) to list and download actual weight files.
+                    Enter any Hugging Face model repo (TinyLlama, Qwen, Wan-AI, udgamlabs/Chitra-Tiny, or your own Ditya/DiT repo) to download actual .safetensors, .gguf, or .onnx weights directly to your computer.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
                     value={hfRepoInput}
                     onChange={(e) => setHfRepoInput(e.target.value)}
                     placeholder="owner/model (e.g. Wan-AI/Wan2.1-T2V-1.3B)"
-                    className="flex-1 px-3 py-1.5 text-xs font-mono rounded border border-slate-800 bg-[#07090E] text-slate-100 focus:outline-none focus:border-amber-500/60"
+                    className="flex-1 min-w-[180px] px-3 py-1.5 text-xs font-mono rounded border border-slate-800 bg-[#07090E] text-slate-100 focus:outline-none focus:border-amber-500/60"
                   />
                   <button
                     type="button"
@@ -2196,7 +3304,7 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                     onClick={() => handleInspectHfRepo(hfRepoInput)}
                     className="px-3 py-1.5 text-xs font-medium rounded bg-amber-500 text-slate-950 hover:bg-amber-400 cursor-pointer disabled:opacity-50"
                   >
-                    {hfLookupLoading ? 'Inspecting...' : 'Inspect Weights'}
+                    {hfLookupLoading ? 'Loading Files...' : 'List Weight Files'}
                   </button>
                 </div>
 
@@ -2243,96 +3351,79 @@ export const SwarmFactoryLabView: React.FC<SwarmFactoryLabViewProps> = ({ onDepl
                 )}
               </section>
 
-              {/* Mount Local Weight File + BYO AI Server Configuration */}
-              <section className="lg:col-span-5 space-y-4">
-                <div className="rounded border border-slate-800/90 bg-[#0B0F17] p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-display text-sm font-semibold text-slate-100">
-                      Mount Downloaded Local Checkpoint
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => localWeightFileRef.current?.click()}
-                      className="px-2.5 py-1 text-[11px] font-medium rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Upload className="w-3 h-3" />
-                      <span>Select Weight File</span>
-                    </button>
-                    <input
-                      ref={localWeightFileRef}
-                      type="file"
-                      accept=".gguf,.safetensors,.onnx,.bin,.pt,.ckpt"
-                      onChange={handleMountLocalWeight}
-                      className="hidden"
+              <section className="lg:col-span-5 rounded border border-slate-800/90 bg-[#0B0F17] p-3.5 sm:p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+                    <span>Load Weights Already on Your Device</span>
+                    <HelpTip
+                      title="Load Weights From Your Device"
+                      body="Already downloaded a .gguf, .safetensors, or .onnx file? Pick it here to inspect its format locally (nothing gets uploaded anywhere) and attach it to your swarm blueprint."
                     />
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    Reads only the GGUF / Safetensors / ONNX header locally in your browser (zero server upload) to verify tensors and attach the checkpoint to your Swarm Blueprints.
-                  </p>
-
-                  {mountedWeights.length > 0 ? (
-                    <div className="space-y-1.5 max-h-36 overflow-y-auto lab-scroll">
-                      {mountedWeights.map((mw) => (
-                        <div
-                          key={mw.id}
-                          className="px-2.5 py-1.5 rounded bg-[#07090E] border border-slate-800/80 text-[11px] flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-mono text-slate-200 truncate">{mw.fileName}</div>
-                            <div className="text-[10px] text-slate-500">
-                              {mw.format} · {mw.detail}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDraft((p) => ({
-                                ...p,
-                                runtimeMode: 'local-weights',
-                                localModelId: mw.fileName,
-                              }));
-                              flash(`Bound "${mw.fileName}" to Factory draft.`);
-                            }}
-                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0 cursor-pointer"
-                          >
-                            Use
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-[11px] text-slate-500 bg-[#07090E] border border-slate-800/70 rounded p-2.5">
-                      No local weight files mounted yet. Select a downloaded .gguf, .safetensors, or .onnx file to verify its header.
-                    </div>
-                  )}
-                </div>
-
-                {/* Server-Side BYO AI Setup Reference (Zero Client API Key Inputs) */}
-                <div className="rounded border border-slate-800/90 bg-[#0B0F17] p-4 space-y-2 text-xs">
-                  <h2 className="font-display text-sm font-semibold text-slate-100">
-                    Bring Your Own AI (Server-Side Connection)
                   </h2>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
-                    To connect Ollama, LM Studio, vLLM (running TinyLlama or Qwen), or a local ComfyUI/Diffusers video/photo runner without exposing credentials in the browser, set these server environment variables:
-                  </p>
-                  <pre className="p-2.5 rounded bg-[#07090E] border border-slate-800/80 font-mono text-[10px] text-slate-300 overflow-x-auto">
-{`BYO_AI_BASE_URL=http://localhost:11434/v1
-BYO_AI_MODEL=qwen2.5:1.5b
-BYO_AI_API_KEY=   # optional Bearer secret
-LOCAL_MEDIA_RUNNER_URL=http://localhost:8188`}
-                  </pre>
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[11px] font-mono text-slate-400">
-                      Status: {providers.byoAiConfigured ? `Connected (${providers.byoAiModel})` : 'Standby (configure env)'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onDeployBlueprint({ ...draft, modality: 'video-synth' })}
-                      className="px-2.5 py-1 text-[11px] font-medium rounded bg-amber-500 text-slate-950 hover:bg-amber-400 cursor-pointer"
-                    >
-                      Open Live Video & Photo Maker
-                    </button>
+                  <button
+                    type="button"
+                    onClick={() => localWeightFileRef.current?.click()}
+                    className="px-2.5 py-1 text-[11px] font-medium rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 flex items-center gap-1 cursor-pointer"
+                  >
+                    <Upload className="w-3 h-3" />
+                    <span>Pick Weight File</span>
+                  </button>
+                  <input
+                    ref={localWeightFileRef}
+                    type="file"
+                    accept=".gguf,.safetensors,.onnx,.bin,.pt,.ckpt"
+                    onChange={handleMountLocalWeight}
+                    className="hidden"
+                  />
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Select any downloaded TinyLlama, Qwen, Wan, Chitra, or Ditya file (.gguf, .safetensors, .onnx). Your browser reads only its header locally (nothing is uploaded) to verify tensors and attach it to your swarm units.
+                </p>
+
+                {mountedWeights.length > 0 ? (
+                  <div className="space-y-1.5 max-h-52 overflow-y-auto lab-scroll">
+                    {mountedWeights.map((mw) => (
+                      <div
+                        key={mw.id}
+                        className="px-2.5 py-1.5 rounded bg-[#07090E] border border-slate-800/80 text-[11px] flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono text-slate-200 truncate">{mw.fileName}</div>
+                          <div className="text-[10px] text-slate-500">
+                            {mw.format} · {mw.detail}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraft((p) => ({
+                              ...p,
+                              runtimeMode: 'local-weights',
+                              localModelId: mw.fileName,
+                            }));
+                            flash(`Attached "${mw.fileName}" to your active unit.`);
+                          }}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0 cursor-pointer"
+                        >
+                          Use
+                        </button>
+                      </div>
+                    ))}
                   </div>
+                ) : (
+                  <div className="text-[11px] text-slate-500 bg-[#07090E] border border-slate-800/70 rounded p-3">
+                    No weight files loaded yet. Download any model on the left or pick an existing .gguf / .safetensors / .onnx checkpoint from your computer.
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-slate-800/70 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => onDeployBlueprint({ ...draft, modality: 'video-synth' })}
+                    className="px-3 py-1.5 text-xs font-medium rounded bg-amber-500 text-slate-950 hover:bg-amber-400 cursor-pointer"
+                  >
+                    Open Full-Screen 5D Video & Photo Maker
+                  </button>
                 </div>
               </section>
             </div>

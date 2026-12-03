@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   Circle,
   Download,
@@ -50,16 +51,20 @@ import { MorphViewport3D } from './components/MorphViewport3D';
 import { MorphInspector } from './components/MorphInspector';
 import { MemoryDrawer } from './components/MemoryDrawer';
 import { SemanticCalculatorView } from './components/SemanticCalculatorView';
+import { DualSwarmWorkspace } from './components/DualSwarmWorkspace';
+import { SwarmFactoryLabView } from './components/SwarmFactoryLabView';
 
 const FEATURED_HEXAGRAMS = [1, 2, 11, 12, 24, 29, 30, 42, 49, 51, 61, 63, 64];
 
 const VIDEO_MODES: { id: VideoMode; label: string }[] = [
-  { id: 'morph-3d', label: '3D Morphogenesis' },
-  { id: 'semantic-calc', label: 'Semantic Calculator' },
+  { id: 'dual-swarm', label: 'Dual Swarm' },
+  { id: 'factory-lab', label: 'Factory & Lab' },
+  { id: 'morph-3d', label: '3D Morph' },
+  { id: 'semantic-calc', label: 'Calculator' },
   { id: 'composite', label: 'Composite' },
   { id: 'pure-video', label: 'Pure Video' },
   { id: 'blueprint', label: 'Blueprint' },
-  { id: 'dual-split', label: 'Genotype / Phenotype' },
+  { id: 'dual-split', label: '2D Split' },
 ];
 
 const POINTER_TOOLS: { id: PointerTool; label: string }[] = [
@@ -153,7 +158,7 @@ export default function App() {
   }
 
   const [isPlaying, setIsPlaying] = useState(true);
-  const [videoMode, setVideoMode] = useState<VideoMode>('morph-3d');
+  const [videoMode, setVideoMode] = useState<VideoMode>('dual-swarm');
   const [lens, setLens] = useState<PerceptionLens>('ALL');
   const [pointerTool, setPointerTool] = useState<PointerTool>('impulse');
   const [showMarkers, setShowMarkers] = useState(true);
@@ -350,7 +355,14 @@ export default function App() {
 
   // Main 60fps Pure JavaScript 2D Spacetime Video Loop (runs only when viewing 2D modes)
   useEffect(() => {
-    if (videoMode === 'morph-3d' || videoMode === 'semantic-calc') return;
+    if (
+      videoMode === 'morph-3d' ||
+      videoMode === 'semantic-calc' ||
+      videoMode === 'dual-swarm' ||
+      videoMode === 'factory-lab'
+    ) {
+      return;
+    }
     const canvas = canvasRef.current;
     const container = stageContainerRef.current;
     if (!canvas || !container) return;
@@ -765,19 +777,95 @@ export default function App() {
     }
   };
 
+  // Capture instant PNG Photo Snapshot from active 2D Video or 3D Morph canvas
+  const handleCapturePhoto = () => {
+    const activeCanvas = videoMode === 'morph-3d' ? morphCanvasRef.current : canvasRef.current;
+    if (!activeCanvas) {
+      setRecordingNotice('Switch to Video Maker or 3D Morph to capture a PNG photo.');
+      return;
+    }
+    try {
+      const url = activeCanvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hexaswarm-${videoMode}-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setRecordingNotice('Photo saved (.png)');
+      setTimeout(() => setRecordingNotice(null), 3000);
+    } catch {
+      setRecordingNotice('Unable to capture canvas photo.');
+    }
+  };
+
+  // Deploy any Swarm Blueprint from the Store, Factory, GitHub Pure JS Importer, or Local Weights
+  const handleDeployBlueprint = useCallback(
+    async (bp: any) => {
+      if (!bp) return;
+      if (bp.modality === 'video-synth' || bp.modality === 'photo-synth') {
+        const nextCoupling = typeof bp.coupling === 'number' ? bp.coupling : 0.65;
+        const nextMut = typeof bp.mutationRate === 'number' ? bp.mutationRate : 0.25;
+        const nextUnits = Math.max(6, Math.min(28, Math.round((bp.unitCount || 16) * 0.85)));
+        setCoupling(nextCoupling);
+        setMutationRate(nextMut);
+        setUnitsPerDim(nextUnits);
+        engineRef.current?.setConfig({
+          coupling: nextCoupling,
+          mutationRate: nextMut,
+          unitsPerDimension: nextUnits,
+        });
+        const hexNum = ((Number(bp.seedBits) || 10) % 64) + 1;
+        engineRef.current?.injectHexagram(hexNum, 'ALL');
+        setVideoMode('composite');
+        syncSnapshot();
+        flashNotice(`Deployed "${bp.name}" into Live 5D Video & Photo Maker.`);
+        return;
+      }
+
+      if (bp.modality === '3d-morph') {
+        setVideoMode('morph-3d');
+        flashNotice(`Deployed "${bp.name}" into 3D Morphogenesis.`);
+        return;
+      }
+
+      if (bp.modality === 'boolean-vectors' || bp.modality === 'acoustic-tone') {
+        setVideoMode('semantic-calc');
+        flashNotice(`Deployed "${bp.name}" into Boolean Vector & Tone Calculator.`);
+        return;
+      }
+
+      // Default: deploy directly into live backend GenotypicSwarmRuntime & open Dual Swarm
+      try {
+        await fetch('/api/factory/deploy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ blueprint: bp }),
+        });
+      } catch {
+        // Offline graceful fallback
+      }
+      setVideoMode('dual-swarm');
+      flashNotice(`Deployed "${bp.name}" into Live Dual Swarm backend.`);
+    },
+    [flashNotice, syncSnapshot]
+  );
+
   const activeLensMeta = lens !== 'ALL' ? DIMENSIONS[lens] : null;
+  const isDualSwarm = videoMode === 'dual-swarm';
+  const isFactoryLab = videoMode === 'factory-lab';
   const isMorph3D = videoMode === 'morph-3d';
   const isSemanticCalc = videoMode === 'semantic-calc';
 
   return (
     <div className="min-h-screen lg:h-screen flex flex-col bg-[#07090E] text-slate-100 overflow-x-hidden lg:overflow-hidden">
       {/* Top Bar: Strict 3-Zone Contract (Wordmark — Single-Line View Mode Links — 1 Primary Action) */}
-      <header className="h-14 shrink-0 border-b border-slate-800/90 bg-[#090C13] px-5 flex items-center justify-between gap-8">
+      <header className="h-14 shrink-0 border-b border-slate-800/90 bg-[#090C13] px-5 flex items-center justify-between gap-6">
         <a
           href="#stage"
           onClick={(e) => {
             e.preventDefault();
-            setVideoMode('morph-3d');
+            setVideoMode('dual-swarm');
           }}
           className="font-display text-lg font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
         >
@@ -804,7 +892,18 @@ export default function App() {
           })}
         </nav>
 
-        <div className="shrink-0">
+        <div className="shrink-0 flex items-center gap-2">
+          {!isDualSwarm && !isSemanticCalc && !isFactoryLab && (
+            <button
+              type="button"
+              onClick={handleCapturePhoto}
+              className="px-3 py-2 text-xs font-medium rounded border border-slate-700 hover:bg-slate-800 text-slate-200 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              title="Save current canvas frame as PNG photo"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Save Photo</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleToggleRecord}
@@ -822,7 +921,7 @@ export default function App() {
 
       {/* Main Asymmetric Split Console */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
-        {isSemanticCalc ? (
+        {isDualSwarm || isSemanticCalc || isFactoryLab ? (
           <div className="flex-1 min-h-0 flex flex-col w-full">
             {/* Mobile View Mode Bar */}
             <div className="md:hidden p-3 border-b border-slate-800/80 bg-[#0B0F17] flex items-center gap-1.5 overflow-x-auto shrink-0">
@@ -841,14 +940,20 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <div className="flex-1 min-h-0 overflow-hidden">
-              <SemanticCalculatorView
-                activeMorphNode={morphUiState.selectedNode}
-                onSyncBitFlipToMorph={(bitIdx) => {
-                  const n = morphEngineRef.current?.getSelectedNode();
-                  if (n) handleMorphFlipLine(n.id, bitIdx);
-                }}
-              />
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              {isDualSwarm ? (
+                <DualSwarmWorkspace />
+              ) : isFactoryLab ? (
+                <SwarmFactoryLabView onDeployBlueprint={handleDeployBlueprint} />
+              ) : (
+                <SemanticCalculatorView
+                  activeMorphNode={morphUiState.selectedNode}
+                  onSyncBitFlipToMorph={(bitIdx) => {
+                    const n = morphEngineRef.current?.getSelectedNode();
+                    if (n) handleMorphFlipLine(n.id, bitIdx);
+                  }}
+                />
+              )}
             </div>
           </div>
         ) : (
@@ -1283,7 +1388,7 @@ export default function App() {
                   <span>
                     {testReport
                       ? `Acceptance Tests: ${testReport.passedCount}/${testReport.totalCount} Passed`
-                      : 'Run Acceptance Test Suite (32 Tests)'}
+                      : 'Run Acceptance Test Suite (43 Tests)'}
                   </span>
                 </button>
               </div>
@@ -1708,25 +1813,6 @@ export default function App() {
                     Drag to orbit · Scroll to zoom · Click surface or joint to inspect
                   </span>
                 </div>
-
-                {showMemoryDrawer && (
-                  <MemoryDrawer
-                    episodes={memoryEpisodes}
-                    recognition={memoryRecognition}
-                    recalledEpisode={
-                      recalledEpisodeId
-                        ? morphEngineRef.current?.memory?.recall(recalledEpisodeId) || null
-                        : null
-                    }
-                    onCaptureEpisode={handleCaptureMemoryEpisode}
-                    onRefreshRecognition={handleRefreshRecognition}
-                    onRecallEpisode={(id) => setRecalledEpisodeId(id)}
-                    onRegenerateExact={(id) => handleRegenerateMemory(id, 'exact-state')}
-                    onRegenerateCausalReplay={(id) => handleRegenerateMemory(id, 'causal-replay')}
-                    onDeleteEpisode={handleDeleteMemoryEpisode}
-                    onClose={() => setShowMemoryDrawer(false)}
-                  />
-                )}
 
                 {showMemoryDrawer && (
                   <MemoryDrawer

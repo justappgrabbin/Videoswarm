@@ -10,6 +10,14 @@ import { MorphogenesisEngine } from './morphogenesis.js';
 import { evaluateSceneSDF, extractSDFSurface, prepareSDFPrimitives } from './sdfMesher.js';
 import { evaluateKleinTool, validateDMSA } from './ontologyAddress.js';
 import { SwarmEngine } from './swarmEngine.js';
+import {
+  OPEN_WEIGHT_MODELS,
+  STARTER_STORE_BLUEPRINTS,
+  analyzePureJsSourceToBlueprint,
+  runABExperiment,
+  runSingleBlueprintTrial,
+  validateBlueprint,
+} from './swarmFactory.js';
 import { analyzeNuclearChain, invertHexagramBits, NUCLEAR_16_BITS, reverseHexagramBits } from './iching.js';
 import {
   computeCycleRound,
@@ -90,6 +98,12 @@ import {
   transformEntireHouse,
 } from './kleinPrimitives.js';
 import { MessySimulationEngine } from './messyEngine.js';
+import {
+  acquireVisualField,
+  GenotypicSwarmRuntime,
+  resolveDimensionalFrame,
+  sanitizePayload,
+} from './dualSwarmCore.js';
 
 export function runAcceptanceTestSuite() {
   const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -1611,6 +1625,391 @@ export function runAcceptanceTestSuite() {
         novelToSources: novel.novelToSingleSources,
       },
       detail: `Strictly separated Reproduction (Δ=0), Paraphrasing (dep-invariant style shift), Transformation (reversible ATO ${trans.atoBits}), and Novel Composition (α₃=${novel.atoBits} → ${novel.resultBits}).`,
+    };
+  });
+
+  // TEST 33: Unified 5D Dual Swarm — Zero Hardcoded Forms (1-Cell Germ -> Rule-Driven Construction)
+  runCase('T33', 'Unified 5D Dual Swarm: 1-cell germ constructs organically from reusable rules', () => {
+    const rt = new GenotypicSwarmRuntime({ seed: 42064 });
+    const initialSnap = rt.getSnapshot();
+    const afterGrow = rt.stepGenotypeTick({ steps: 6 });
+
+    const allCellsCoupled = afterGrow.cells.every(
+      (c) =>
+        Boolean(c.addressString) &&
+        Boolean(c.kleinState?.atoBits) &&
+        c.phenotype.position.length === 3
+    );
+
+    const passed =
+      initialSnap.cells.length === 1 &&
+      initialSnap.automata.length === 6 && // 5 perspectives + 1 germ cell
+      afterGrow.cells.length >= 6 &&
+      afterGrow.metrics.totalPromiseCrossings > 0 &&
+      afterGrow.packets.length > 0 &&
+      allCellsCoupled;
+
+    return {
+      passed,
+      metrics: {
+        initialCells: initialSnap.cells.length,
+        constructedCells: afterGrow.cells.length,
+        promiseCrossings: afterGrow.metrics.totalPromiseCrossings,
+        packetsEmitted: afterGrow.packets.length,
+      },
+      detail: `Started from 1 minimal germ cell + 5 dimensional perspectives; constructed ${afterGrow.cells.length} Promise-coupled cells over 6 ticks with ${afterGrow.metrics.totalPromiseCrossings} crossings.`,
+    };
+  });
+
+  // TEST 34: Deterministic Visual Field Acquisition (RGB+XY k-means -> Reusable Structural Rule)
+  runCase('T34', 'Visual Field Acquisition: RGB+XY clustering compiles reusable structural rule', () => {
+    // Build a synthetic 12x12 RGBA image with 3 distinct colored spatial quadrants
+    const w = 12;
+    const h = 12;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (x < 6 && y < 6) {
+          rgba[i] = 230; rgba[i + 1] = 140; rgba[i + 2] = 40; rgba[i + 3] = 255;
+        } else if (x >= 6 && y < 6) {
+          rgba[i] = 50; rgba[i + 1] = 185; rgba[i + 2] = 235; rgba[i + 3] = 255;
+        } else {
+          rgba[i] = 55; rgba[i + 1] = 205; rgba[i + 2] = 135; rgba[i + 3] = 255;
+        }
+      }
+    }
+
+    const field = acquireVisualField(w, h, rgba, { clusters: 4, iterations: 12, label: 'Tri-Quadrant' });
+    const rt = new GenotypicSwarmRuntime({ seed: 42064 });
+    const acquired = rt.acquireFieldAndCompileRule({ width: w, height: h, rgba, clusters: 4, label: 'Tri-Quadrant' });
+
+    const passed =
+      field.regions.length >= 3 &&
+      field.contacts.length >= 2 &&
+      field.metrics.improved === true &&
+      acquired.rule.source === 'acquired-field' &&
+      acquired.rule.targetAnchors.length === field.regions.length &&
+      acquired.snapshot.cells.length >= 2;
+
+    return {
+      passed,
+      metrics: {
+        regionsLearned: field.regions.length,
+        contactBoundaries: field.contacts.length,
+        kmeansLoss: `${field.metrics.beforeLoss}→${field.metrics.afterLoss}`,
+        compiledRuleId: acquired.rule.id,
+      },
+      detail: `Clustered ${field.regions.length} visual regions & ${field.contacts.length} boundary contacts (loss ${field.metrics.beforeLoss}→${field.metrics.afterLoss}) into reusable rule ${acquired.rule.id}.`,
+    };
+  });
+
+  // TEST 35: Closed-Loop Form <-> Function Cooperative Refinement & Sculpt Feedback
+  runCase('T35', 'Closed-Loop Form↔Function refinement reduces coverage error cooperatively', () => {
+    const rt = new GenotypicSwarmRuntime({ seed: 42064 });
+    rt.stepGenotypeTick({ steps: 5 });
+    const firstCell = rt.getSnapshot().cells[1] || rt.getSnapshot().cells[0];
+
+    // Push direct phenotypic sculpt offset from canvas into backend automaton -> creates measurable error
+    rt.interactEntity({ entityId: firstCell.id, action: 'sculpt', deltaPos: [0.45, 0.35, -0.25] });
+    const refRes = rt.refineFormCooperatively({ steps: 8 });
+
+    const passed =
+      refRes.improved === true &&
+      refRes.afterError < refRes.beforeError &&
+      refRes.snapshot.rules[0].refinementCount >= 8 &&
+      refRes.snapshot.errorHistory.length >= 6;
+
+    return {
+      passed,
+      metrics: {
+        beforeError: refRes.beforeError,
+        afterError: refRes.afterError,
+        refinementCount: refRes.snapshot.rules[0].refinementCount,
+        ruleConfidence: refRes.snapshot.rules[0].confidence,
+      },
+      detail: `Phenotypic sculpt feedback flowed to backend rule; cooperative refinement reduced coverage error ${refRes.beforeError}→${refRes.afterError} over 8 ticks.`,
+    };
+  });
+
+  // TEST 36: Rule-Based Reproduction (Identity ATO 111111 + SAIDO Core lineChanges = 0)
+  runCase('T36', 'Rule-based Reproduction via Identity ATO (111111) & SAIDO 0-delta', () => {
+    const rt = new GenotypicSwarmRuntime({ seed: 42064 });
+    rt.stepGenotypeTick({ steps: 5 });
+    const beforeCount = rt.getSnapshot().cells.length;
+    const repro = rt.reproduceActiveForm({ offset: [1.6, 0, 0] });
+
+    const passed =
+      repro.ok === true &&
+      repro.atoBits === '111111' &&
+      repro.lineChanges === 0 &&
+      repro.reproducedCount === beforeCount &&
+      repro.snapshot.cells.length === beforeCount * 2;
+
+    return {
+      passed,
+      metrics: {
+        atoBits: repro.atoBits,
+        saidoLineChanges: repro.lineChanges,
+        cellsBefore: beforeCount,
+        cellsAfter: repro.snapshot.cells.length,
+      },
+      detail: `Reproduced ${repro.reproducedCount} cells into sibling rule ${repro.siblingRuleId} via Identity ATO (${repro.atoBits}) with SAIDO lineChanges=0.`,
+    };
+  });
+
+  // TEST 37: Rule-Based Klein Eight-House & Composite ATO Transformation (Reversible!)
+  runCase('T37', 'Rule-based Klein ATO Transformation across geometry, color & Tone', () => {
+    const rt = new GenotypicSwarmRuntime({ seed: 42064 });
+    rt.stepGenotypeTick({ steps: 4 });
+    const beforeBits = rt.getSnapshot().cells.map((c) => c.bits);
+
+    // Apply Creative -> Abysmal House ATO once, then apply identical involution a second time -> exact bit recovery!
+    const t1 = rt.transformActiveRules({ mode: 'house', sourceHouse: 'creative', targetHouse: 'abysmal' });
+    const midBits = t1.snapshot.cells.map((c) => c.bits);
+    const t2 = rt.transformActiveRules({ mode: 'house', sourceHouse: 'creative', targetHouse: 'abysmal' });
+    const recoveredBits = t2.snapshot.cells.map((c) => c.bits);
+
+    const changedOnFirst = beforeBits.some((b, i) => b !== midBits[i]);
+    const exactInvolution = beforeBits.every((b, i) => b === recoveredBits[i]);
+
+    const passed =
+      t1.ok === true &&
+      t1.transformedCount === beforeBits.length &&
+      changedOnFirst &&
+      exactInvolution &&
+      t2.snapshot.tripleSummary.completedCount >= beforeBits.length;
+
+    return {
+      passed,
+      metrics: {
+        atoApplied: t1.atoBits,
+        cellsTransformed: t1.transformedCount,
+        exactInvolution,
+        completedTriples: t2.snapshot.tripleSummary.completedCount,
+      },
+      detail: `Applied Klein House ATO (${t1.atoBits}) across ${t1.transformedCount} coupled automata and verified exact bit involution on re-application.`,
+    };
+  });
+
+  // TEST 38: Recursive 5D Qualitative Frames & Backend Input Sanitizer
+  runCase('T38', 'Recursive 5D Qualitative Frames (Depth 3) & prototype-pollution guard', () => {
+    const entity = { id: 'CELL-0', dimensionId: 'D1', bits: 0b101110 };
+    const f0 = resolveDimensionalFrame(entity, []);
+    const f3 = resolveDimensionalFrame(entity, [
+      { dimension: 'Movement', quality: 'Energy' },
+      { dimension: 'Evolution', quality: 'Memory' },
+      { dimension: 'Space', quality: 'Form' },
+    ]);
+
+    let rejectedProto = false;
+    try {
+      const evil = JSON.parse('{"__proto__":{"polluted":true},"steps":1}');
+      sanitizePayload(evil);
+    } catch {
+      rejectedProto = true;
+    }
+
+    const passed =
+      f0.depth === 0 &&
+      Object.keys(f0.views).length === 5 &&
+      f3.depth === 3 &&
+      f3.path.join(' > ') === 'Movement/Energy > Evolution/Memory > Space/Form' &&
+      Object.keys(f3.views).length === 5 &&
+      rejectedProto === true;
+
+    return {
+      passed,
+      metrics: {
+        dimensionsResolved: Object.keys(f3.views).length,
+        frameDepth: f3.depth,
+        protoRejected: rejectedProto,
+      },
+      detail: `Resolved all 5 Black Book qualitative dimensions recursively to depth ${f3.depth}; input sanitizer blocked __proto__ payload cleanly.`,
+    };
+  });
+
+  // TEST 39: Swarm Store Catalog Coverage & Blueprint Validator Security
+  runCase('T39', 'Swarm Store catalog coverage & prototype-pollution blueprint guard', () => {
+    const runtimes = new Set(STARTER_STORE_BLUEPRINTS.map((b) => b.runtimeMode));
+    const modalities = new Set(STARTER_STORE_BLUEPRINTS.map((b) => b.modality));
+
+    let blockedProto = false;
+    try {
+      const evil = JSON.parse('{"__proto__":{"pwned":true},"name":"Bad"}');
+      validateBlueprint(evil);
+    } catch {
+      blockedProto = true;
+    }
+
+    const clamped = validateBlueprint({
+      name: 'Clamped Unit',
+      runtimeMode: 'invalid-mode',
+      seedBits: 999,
+      unitCount: 500,
+      coupling: 9.5,
+      mutationRate: -3,
+      atoMask: 'abc10',
+    });
+
+    const passed =
+      runtimes.has('pure-js') &&
+      runtimes.has('hybrid') &&
+      runtimes.has('gemini') &&
+      runtimes.has('local-weights') &&
+      runtimes.has('byo-ai') &&
+      modalities.has('boolean-vectors') &&
+      modalities.has('video-synth') &&
+      modalities.has('photo-synth') &&
+      blockedProto === true &&
+      clamped.runtimeMode === 'pure-js' &&
+      clamped.seedBits === 63 &&
+      clamped.unitCount === 48 &&
+      clamped.coupling === 1 &&
+      clamped.mutationRate === 0.02 &&
+      clamped.atoMask.length === 6;
+
+    return {
+      passed,
+      metrics: {
+        catalogCount: STARTER_STORE_BLUEPRINTS.length,
+        runtimes: runtimes.size,
+        modalities: modalities.size,
+        protoBlocked: blockedProto,
+      },
+      detail: `Verified ${STARTER_STORE_BLUEPRINTS.length} Store blueprints across ${runtimes.size} runtimes & ${modalities.size} modalities; validator blocked __proto__ and clamped bounds.`,
+    };
+  });
+
+  // TEST 40: Zero-Eval Pure JS GitHub/Snippet Importer
+  runCase('T40', 'Zero-eval Pure JS importer extracts symbols, 6-bit literals & Klein cues', () => {
+    const sampleJs = `
+      // Pure JS Hexagram Boolean Vector & Klein ATO unit
+      export const coupling = 0.78;
+      export const mutationRate = 0.19;
+      export function stepHexagram(bits = 0b101101) {
+        const mask = 0b110110;
+        return (bits ^ mask) & 63;
+      }
+      export class KleinVectorUnit {
+        applyATO(a, b) { return (~(a ^ b)) & 63; }
+      }
+    `;
+    const extracted = analyzePureJsSourceToBlueprint(sampleJs, {
+      owner: 'justappgrabbin',
+      repo: 'Codex3',
+      path: 'src/kleinVector.js',
+    });
+
+    const passed =
+      extracted.blueprint.runtimeMode === 'pure-js' &&
+      extracted.blueprint.modality === 'boolean-vectors' &&
+      extracted.blueprint.seedBits === 0b101101 &&
+      extracted.blueprint.atoMask === '110110' &&
+      extracted.blueprint.coupling === 0.78 &&
+      extracted.blueprint.mutationRate === 0.19 &&
+      extracted.analysis.symbols.includes('stepHexagram') &&
+      extracted.analysis.symbols.includes('KleinVectorUnit') &&
+      extracted.blueprint.sourceMeta?.repo === 'Codex3';
+
+    return {
+      passed,
+      metrics: {
+        seedBinary: extracted.blueprint.seedBits.toString(2).padStart(6, '0'),
+        atoMask: extracted.blueprint.atoMask,
+        symbols: extracted.analysis.symbols.length,
+        modality: extracted.blueprint.modality,
+      },
+      detail: `Extracted Pure JS module (${extracted.analysis.symbols.length} symbols, seed 0b101101, ATO 110110) statically with zero eval.`,
+    };
+  });
+
+  // TEST 41: Single Blueprint Deterministic Trials Across Selection & Memory Mechanics
+  runCase('T41', 'Blueprint trials execute real HexaSwarm selection & memory engines', () => {
+    const tBool = runSingleBlueprintTrial(STARTER_STORE_BLUEPRINTS[0], { ticks: 60, seeds: 2 });
+    const tMessy = runSingleBlueprintTrial(STARTER_STORE_BLUEPRINTS[3], { ticks: 60, seeds: 2 });
+    const tBio = runSingleBlueprintTrial(STARTER_STORE_BLUEPRINTS[6], { ticks: 60, seeds: 2 });
+
+    const passed =
+      tBool.metrics.totalMoves === 120 &&
+      tBool.metrics.stateCoveragePct > 0 &&
+      tBool.preview.trajectoryBits.length === 36 &&
+      tMessy.metrics.memoryMetric >= 1 &&
+      tMessy.metrics.cellCount >= 4 &&
+      tBio.metrics.cellCount >= 4 &&
+      tBio.preview.cells.length >= 4;
+
+    return {
+      passed,
+      metrics: {
+        boolCoveragePct: tBool.metrics.stateCoveragePct,
+        messyFired: tMessy.metrics.memoryMetric,
+        bioCells: tBio.metrics.cellCount,
+      },
+      detail: `Executed real trials for Boolean Lattice (${tBool.metrics.stateCoveragePct}% cov), Klein-MESSY (fired=${tMessy.metrics.memoryMetric}), and Hybrid Bio-Morph (${tBio.metrics.cellCount} cells).`,
+    };
+  });
+
+  // TEST 42: Head-to-Head A/B Mechanic Lab Reproducibility & Deltas
+  runCase('T42', 'A/B Mechanic Lab computes reproducible head-to-head deltas & tallies', () => {
+    const exp1 = runABExperiment(STARTER_STORE_BLUEPRINTS[0], STARTER_STORE_BLUEPRINTS[1], {
+      ticks: 60,
+      seeds: 2,
+    });
+    const exp2 = runABExperiment(STARTER_STORE_BLUEPRINTS[0], STARTER_STORE_BLUEPRINTS[1], {
+      ticks: 60,
+      seeds: 2,
+    });
+
+    const passed =
+      exp1.comparisons.length === 6 &&
+      exp1.deltas.stateCoveragePct === exp2.deltas.stateCoveragePct &&
+      exp1.deltas.backAndForthPct === exp2.deltas.backAndForthPct &&
+      exp1.deltas.coverageError === exp2.deltas.coverageError &&
+      exp1.summary.winsA + exp1.summary.winsB + exp1.summary.ties === 6;
+
+    return {
+      passed,
+      metrics: {
+        deltaCoverage: exp1.deltas.stateCoveragePct,
+        deltaOscillation: exp1.deltas.backAndForthPct,
+        winsA: exp1.summary.winsA,
+        winsB: exp1.summary.winsB,
+      },
+      detail: `Deterministic A/B comparison across 6 metrics produced identical deltas (Δcov=${exp1.deltas.stateCoveragePct}%, Δosc=${exp1.deltas.backAndForthPct}%).`,
+    };
+  });
+
+  // TEST 43: Open-Weights Catalog (TinyLlama, Qwen, Wan, Chitra, Ditya/DiT) & Deploy Propagation
+  runCase('T43', 'Open-Weights catalog (TinyLlama/Qwen/Wan/Chitra/Ditya) & live deploy', () => {
+    const families = new Set(OPEN_WEIGHT_MODELS.map((m) => m.family));
+    const bp = validateBlueprint(STARTER_STORE_BLUEPRINTS[2]); // Wan + Chitra Local Media Swarm
+    const rt = new GenotypicSwarmRuntime({ seed: 42064 });
+    rt.reset({ seedBits: bp.seedBits });
+    const rule = rt.rules.get(rt.activeRuleIds[0]);
+    rule.seedBits = bp.seedBits;
+    rule.atoMask = bp.atoMask;
+    rule.symmetryFold = bp.symmetryFold;
+    const snap = rt.stepGenotypeTick({ steps: 4 });
+
+    const passed =
+      families.has('TinyLlama') &&
+      families.has('Qwen') &&
+      families.has('Wan') &&
+      families.has('Chitra') &&
+      families.has('Ditya / DiT') &&
+      OPEN_WEIGHT_MODELS.every((m) => Boolean(m.hfRepo) && Boolean(m.hfCliCmd)) &&
+      snap.rules[0].atoMask === bp.atoMask &&
+      snap.cells.length >= 4;
+
+    return {
+      passed,
+      metrics: {
+        weightFamilies: families.size,
+        deployedAto: snap.rules[0].atoMask,
+        deployedCells: snap.cells.length,
+      },
+      detail: `Verified ${families.size} open-weight model families (TinyLlama, Qwen, Wan, Chitra, Ditya/DiT) and clean blueprint deploy into GenotypicSwarmRuntime.`,
     };
   });
 

@@ -3,6 +3,8 @@ export type DimensionId = 'D1' | 'D2' | 'D3' | 'D4' | 'D5';
 export type PerceptionLens = 'ALL' | DimensionId;
 
 export type VideoMode =
+  | 'dual-swarm'
+  | 'factory-lab'
   | 'morph-3d'
   | 'semantic-calc'
   | 'composite'
